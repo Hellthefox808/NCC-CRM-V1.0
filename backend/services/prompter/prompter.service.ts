@@ -75,7 +75,7 @@ export class PrompterEngineService {
   public async addCustomReminder(
     eventId: string,
     offsetMinutes: number,
-    channel: "EMAIL" | "SOCKET_IO" | "IN_APP" | "BOTH",
+    channel: "EMAIL" | "IN_APP" | "BOTH",
     eventStartTime: string,
     recipientScope: "ALL_CADETS" | "PI_STAFF" | "OFFICERS" = "ALL_CADETS",
   ): Promise<string> {

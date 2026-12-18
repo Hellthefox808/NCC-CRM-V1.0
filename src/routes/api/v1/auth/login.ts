@@ -53,7 +53,7 @@ export const Route = createFileRoute("/api/v1/auth/login")({
           logAuditEvent({
             actor: identifier || "anonymous",
             action: "login_failure",
-            target: userType,
+            target: userType || "unspecified_portal",
             ip: clientIp,
             metadata: {
               reason: "ip_rate_limit_exceeded",
@@ -82,7 +82,7 @@ export const Route = createFileRoute("/api/v1/auth/login")({
           logAuditEvent({
             actor: identifier,
             action: "login_failure",
-            target: userType,
+            target: userType || "unspecified_portal",
             ip: clientIp,
             metadata: {
               reason: "account_rate_limit_exceeded",
@@ -101,21 +101,16 @@ export const Route = createFileRoute("/api/v1/auth/login")({
           );
         }
 
-        let authenticated = false;
-        let userName = "";
-        let userEmail: string = email || username || "";
-        let role = "cadet";
+        // ── Server-bound role resolution (C1) ──────────────────────────
+        // `userType` from the client is only a portal hint. The role comes
+        // from app_credentials.role, falling back to legacy officer/cadet
+        // records; a hint that does not match the server role is rejected.
+        const { verifyPortalCredential } = await import("@backend/lib/auth-otp.server");
+        const { resolveServerRole, portalAllowed } =
+          await import("@backend/lib/auth-session.server");
+        const credential = await verifyPortalCredential(identifier, String(password));
 
-        let cadetEnrollmentId: string | null = null;
-        let cadetRecord: Record<string, unknown> | null = null;
-
-        // All authentication flows through stored credentials only.
-        // No hardcoded passwords — every account must set a portal password.
-        const { checkPortalPassword } = await import("@backend/lib/auth-otp.server");
-        const storedMatch = await checkPortalPassword(identifier, String(password));
-
-        if (storedMatch === false) {
-          const { logAuditEvent } = await import("@backend/lib/audit-log.server");
+        if (credential.status === "invalid") {
           logAuditEvent({
             actor: identifier,
             action: "login_failure",
@@ -133,58 +128,63 @@ export const Route = createFileRoute("/api/v1/auth/login")({
           );
         }
 
-        if (userType === "admin") {
-          // Admin authentication: requires a stored portal password.
-          if (storedMatch === true) {
-            authenticated = true;
-            userName = "Associate NCC Officer (ANO)";
-            userEmail = identifier.includes("@") ? identifier : "admin@sbu.ac.in";
-            role = "admin";
-          }
-        } else if (userType === "cadet") {
-          if (storedMatch === true) {
-            // Cadet with a verified stored password — look up their record to populate session.
-            authenticated = true;
-            role = "cadet";
-            const { findCadetByIdentifier } = await import("@backend/lib/cadet-registry.server");
-            cadetRecord = await findCadetByIdentifier(identifier);
-            if (cadetRecord) {
-              cadetEnrollmentId = (cadetRecord["enrollment_id"] as string) ?? null;
-              userName = (cadetRecord["full_name"] as string) || username || email || "SBU Cadet";
-              userEmail = (cadetRecord["email"] as string) || userEmail;
-            } else {
-              userName = username || email || "SBU Cadet";
-            }
-          } else if (storedMatch === null) {
-            // Unactivated account — require password setup via OTP first.
-            const { logAuditEvent } = await import("@backend/lib/audit-log.server");
-            logAuditEvent({
-              actor: identifier,
-              action: "login_failure",
-              target: "cadet",
-              ip: clientIp,
-              metadata: { reason: "account_not_activated" },
-            });
-            return json(
-              {
-                success: false,
-                error:
-                  "Account not activated. Please use 'Forgot Password / Activate Account' to set up your portal password.",
-                code: "ACCOUNT_NOT_ACTIVATED",
-              },
-              401,
-            );
-          }
-        }
-
-        if (!authenticated) {
-          const { logAuditEvent } = await import("@backend/lib/audit-log.server");
+        if (credential.status === "not_activated") {
           logAuditEvent({
             actor: identifier,
             action: "login_failure",
             target: userType || "unknown",
             ip: clientIp,
-            metadata: { reason: "authentication_failed" },
+            metadata: { reason: "account_not_activated" },
+          });
+          return json(
+            {
+              success: false,
+              error:
+                "Account not activated. Please use 'Forgot Password / Activate Account' to set up your portal password.",
+              code: "ACCOUNT_NOT_ACTIVATED",
+            },
+            401,
+          );
+        }
+
+        // Resolve identity records server-side (never from the request).
+        const { findCadetByIdentifier } = await import("@backend/lib/cadet-registry.server");
+        const cadetRecord = await findCadetByIdentifier(identifier).catch(() => null);
+
+        let cadetUserRole: string | null = null;
+        try {
+          const admin = await getAdmin();
+          const { postgrestOrClause } = await import("@backend/lib/auth-session.server");
+          const { data: cadetUser } = await admin
+            .from("cadet_users")
+            .select("role")
+            .or(
+              [
+                postgrestOrClause("cadet_id", "ilike", identifier),
+                postgrestOrClause("email", "ilike", identifier),
+              ].join(","),
+            )
+            .limit(1)
+            .maybeSingle();
+          cadetUserRole = (cadetUser as { role?: string } | null)?.role ?? null;
+        } catch {
+          cadetUserRole = null;
+        }
+
+        const role = resolveServerRole({
+          credentialRole: credential.credentialRole,
+          cadetUserRole,
+          hasCadetRecord: Boolean(cadetRecord),
+          identifier,
+        });
+
+        if (!role || !portalAllowed(role, userType)) {
+          logAuditEvent({
+            actor: identifier,
+            action: "login_failure",
+            target: userType || "unknown",
+            ip: clientIp,
+            metadata: { reason: role ? "portal_role_mismatch" : "role_unresolved" },
           });
           return json(
             {
@@ -196,19 +196,35 @@ export const Route = createFileRoute("/api/v1/auth/login")({
           );
         }
 
+        let userName = "";
+        let userEmail: string = email || username || "";
+        let cadetEnrollmentId: string | null = null;
+        if (role === "cadet") {
+          if (cadetRecord) {
+            cadetEnrollmentId = (cadetRecord["enrollment_id"] as string) ?? null;
+            userName = (cadetRecord["full_name"] as string) || username || email || "SBU Cadet";
+            userEmail = (cadetRecord["email"] as string) || userEmail;
+          } else {
+            userName = username || email || "SBU Cadet";
+          }
+        } else {
+          userName = "Associate NCC Officer (ANO)";
+          userEmail = identifier.includes("@") ? identifier : "admin@sbu.ac.in";
+        }
+
         try {
           const admin = await getAdmin();
-          const randomBytes = new Uint8Array(32);
-          crypto.getRandomValues(randomBytes);
-          const token = `sess_${Array.from(randomBytes)
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join("")}`;
+          const { generateSessionToken, hashSessionToken, buildSessionCookie } =
+            await import("@backend/lib/auth-session.server");
+          const token = generateSessionToken();
           const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
 
           const { data, error } = await admin
             .from("app_sessions")
             .insert({
-              token,
+              // Only SHA-256(token) is stored (existing `token` column);
+              // the raw token exists solely in the HttpOnly cookie.
+              token: hashSessionToken(token),
               email: userEmail,
               display_name: userName,
               role,
@@ -230,20 +246,20 @@ export const Route = createFileRoute("/api/v1/auth/login")({
             metadata: { sessionId: data.id },
           });
 
-          const cookieHeader = `ncc_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${8 * 3600}; Secure`;
+          const cookieHeader = buildSessionCookie(token, 8 * 3600);
 
           return json(
             {
               success: true,
               message: "Authentication successful.",
               data: {
-                token,
-                userType,
+                // No token in the body: cookie-only session.
+                userType: role === "cadet" ? "cadet" : "admin",
                 user: {
                   id: data.id,
                   name: userName,
                   email: userEmail,
-                  role: userType,
+                  role,
                   enrollmentId: cadetEnrollmentId,
                   registered: Boolean(cadetRecord),
                 },

@@ -1,56 +1,50 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { bearerToken, getAdmin, json } from "@backend/lib/ncc-db";
+import { getAdmin, json } from "@backend/lib/ncc-db";
+import {
+  clearSessionCookie,
+  hashSessionToken,
+  sessionTokenFromRequest,
+} from "@backend/lib/auth-session.server";
+import { extractClientIp } from "@backend/lib/validation.schemas";
 
 export const Route = createFileRoute("/api/v1/auth/logout")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const cookieHeader = request.headers.get("cookie") || "";
-        const match = cookieHeader.match(/ncc_session=([^;]+)/);
-        const cookieToken = match ? match[1] : null;
-
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-        const token =
-          cookieToken ||
-          (typeof body.token === "string" ? body.token : null) ||
-          bearerToken(request);
+        // Cookie-only: a token in the body/header is not accepted.
+        const token = sessionTokenFromRequest(request);
 
         if (token) {
           try {
             const admin = await getAdmin();
-            // Resolve actor before deleting the session
+            const tokenHash = hashSessionToken(token);
             const { data: session } = (await admin
               .from("app_sessions")
               .select("email, role")
-              .eq("token", token)
+              .eq("token", tokenHash)
               .maybeSingle()) as { data: { email: string; role: string } | null };
 
-            await admin.from("app_sessions").delete().eq("token", token);
+            await admin.from("app_sessions").delete().eq("token", tokenHash);
 
-            // Invalidate session cache immediately across all cache tiers
             const { invalidateSessionCache } = await import("@backend/lib/cadet-registry.server");
             await invalidateSessionCache(token);
 
             if (session) {
               const { logAuditEvent } = await import("@backend/lib/audit-log.server");
-              const clientIp =
-                request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
               logAuditEvent({
                 actor: session.email || "unknown",
                 action: "logout",
                 target: session.role || "unknown",
-                ip: clientIp,
+                ip: extractClientIp(request),
               });
             }
           } catch {
-            /* token already terminated */
+            /* session already terminated */
           }
         }
 
-        const expiredCookie = `ncc_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure`;
-
         return json({ success: true, message: "Session terminated successfully." }, 200, {
-          "Set-Cookie": expiredCookie,
+          "Set-Cookie": clearSessionCookie(),
         });
       },
     },

@@ -6,6 +6,7 @@
  */
 
 import { z } from "zod";
+import { extractClientIpFromHeaders } from "./auth-session.server.ts";
 
 // ── Common validation patterns ──────────────────────────────────────
 
@@ -75,9 +76,14 @@ const ipAddressSchema = z.string().ip("Invalid IP address").or(z.literal("unknow
 // ── Authentication Schemas ──────────────────────────────────────────
 
 const baseLoginObject = z.object({
-  userType: z.enum(["cadet", "admin"], {
-    errorMap: () => ({ message: "User type must be 'cadet' or 'admin'" }),
-  }),
+  // Portal hint ONLY. The authorization role is resolved server-side from
+  // app_credentials.role / officer / cadet records; a mismatched hint is
+  // rejected, it can never grant a role (P0 / C1).
+  userType: z
+    .enum(["cadet", "admin"], {
+      errorMap: () => ({ message: "User type must be 'cadet' or 'admin'" }),
+    })
+    .optional(),
   username: z.string().optional(),
   email: emailSchema.optional(),
   password: z
@@ -87,7 +93,7 @@ const baseLoginObject = z.object({
 });
 
 const validateLoginIdentifiers = (
-  data: { userType: "cadet" | "admin"; username?: string; email?: string },
+  data: { userType?: "cadet" | "admin"; username?: string; email?: string },
   ctx: z.RefinementCtx,
 ) => {
   // At least one identifier required
@@ -137,7 +143,8 @@ export const otpRequestSchema = z.object({
     .min(1, "Identifier is required")
     .max(100, "Identifier too long")
     .transform((val) => val.trim().toLowerCase()),
-  userType: z.enum(["cadet", "admin"]),
+  // Portal hint only; never used for authorization.
+  userType: z.enum(["cadet", "admin"]).optional(),
   purpose: otpPurposeSchema,
 });
 
@@ -366,7 +373,7 @@ export function validateRequestBody<T>(
   } catch (err) {
     return {
       success: false,
-      error: `Validation failed: ${err instanceof Error ? err.message : "Unknown error"}`,
+      error: "Validation failed.",
       issues: [],
     };
   }
@@ -380,26 +387,138 @@ export function sanitizeString(input: string): string {
     .slice(0, 1000); // Limit length
 }
 
-/** Validates IP address from request headers */
+/**
+ * Client IP for rate limiting/audit. Proxy headers are honoured only when
+ * TRUST_PROXY is configured (see auth-session.server.ts for values);
+ * otherwise every request buckets as "unknown" rather than trusting
+ * attacker-controlled headers.
+ */
 export function extractClientIp(request: Request): string {
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  const realIp = request.headers.get("x-real-ip");
-  const remoteAddr = request.headers.get("remote-addr");
-
-  let ip = "unknown";
-
-  if (forwardedFor) {
-    ip = forwardedFor.split(",")[0]?.trim() || "unknown";
-  } else if (realIp) {
-    ip = realIp.trim();
-  } else if (remoteAddr) {
-    ip = remoteAddr.trim();
-  }
-
-  // Validate IP format
-  const ipResult = ipAddressSchema.safeParse(ip);
-  return ipResult.success ? ipResult.data : "unknown";
+  return extractClientIpFromHeaders(request.headers);
 }
+
+// ── Mutating-route schemas (P0 hardening) ───────────────────────────
+
+const boundedString = (max: number) => z.string().max(max);
+
+/** Empty / fieldless JSON body (e.g. mark-read, publish, cancel). */
+export const emptyBodySchema = z.object({}).passthrough();
+
+/** Public enrollment status lookup: application number + date of birth. */
+export const statusLookupSchema = z.object({
+  applicationNumber: z.string().trim().min(4).max(64),
+  dateOfBirth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth must be YYYY-MM-DD"),
+});
+
+export const aiChatSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+  // History entries are re-sanitized server-side (user/assistant only);
+  // the schema only bounds shape/size here.
+  history: z
+    .array(
+      z.object({
+        role: z.string().max(20),
+        content: z.string().max(4000),
+      }),
+    )
+    .max(20)
+    .optional(),
+  lowLatency: z.boolean().optional(),
+  thinkingMode: z.boolean().optional(),
+});
+
+export const notificationCreateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(2000),
+  category: boundedString(50).optional(),
+  priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).optional(),
+  actionType: boundedString(50).optional(),
+  actionLabel: boundedString(50).optional(),
+});
+
+export const forgotPasswordSchema = z.object({
+  identifier: z.string().trim().min(1).max(100),
+});
+
+export const activateTokenSchema = z.object({
+  token: z.string().trim().min(16).max(512),
+});
+
+export const setPasswordSchema = z.object({
+  token: z.string().trim().min(16).max(512),
+  password: strongPasswordSchema,
+});
+
+/** Chat/message mutation bodies: known fields bounded, extras tolerated. */
+export const messageBodySchema = z
+  .object({
+    content: boundedString(4000).optional(),
+    conversationId: boundedString(128).optional(),
+    replyToId: boundedString(128).optional(),
+    messageId: boundedString(128).optional(),
+    userId: boundedString(128).optional(),
+    name: boundedString(200).optional(),
+    role: boundedString(50).optional(),
+    memberRole: boundedString(50).optional(),
+    emoji: boundedString(32).optional(),
+    optionId: boundedString(128).optional(),
+    question: boundedString(500).optional(),
+    options: z.array(boundedString(200)).max(10).optional(),
+    allowsMultiple: z.boolean().optional(),
+    isPinned: z.boolean().optional(),
+    title: boundedString(300).optional(),
+    assignedTo: boundedString(128).optional(),
+    dueDate: boundedString(64).optional(),
+    priority: boundedString(20).optional(),
+    type: boundedString(50).optional(),
+    recipientId: boundedString(128).optional(),
+    recipientName: boundedString(200).optional(),
+    attachments: z.array(z.record(z.unknown())).max(10).optional(),
+  })
+  .passthrough();
+
+export const calendarEventSchema = z
+  .object({
+    title: z.string().trim().min(1).max(300),
+    startTime: boundedString(64),
+    endTime: boundedString(64),
+    eventType: boundedString(100).optional(),
+    timezone: boundedString(64).optional(),
+    location: boundedString(300).optional(),
+    description: boundedString(5000).optional(),
+    isAllDay: z.boolean().optional(),
+    status: z.enum(["DRAFT", "PUBLISHED", "CANCELLED"]).optional(),
+  })
+  .passthrough();
+
+export const activityCreateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(300),
+    startTime: boundedString(64),
+    category: boundedString(100).optional(),
+    description: boundedString(5000).optional(),
+    imageUrl: boundedString(2048).optional(),
+    location: boundedString(300).optional(),
+    endTime: boundedString(64).nullable().optional(),
+    status: boundedString(50).optional(),
+    organizer: boundedString(200).optional(),
+  })
+  .passthrough();
+
+export const anoDecisionSchema = z
+  .object({
+    reason: boundedString(2000).optional(),
+    remarks: boundedString(2000).optional(),
+  })
+  .passthrough();
+
+/** Fallback bound for mutating routes without a dedicated schema. */
+export const boundedJsonObjectSchema = z
+  .record(z.unknown())
+  .refine((obj) => Object.keys(obj).length <= 100, "Too many fields");
 
 // ── Export all schemas for use across the application ───────────────
 

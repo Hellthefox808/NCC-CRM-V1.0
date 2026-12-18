@@ -1,6 +1,5 @@
 import { getAdmin } from "../../lib/ncc-db.ts";
 import { queueEmailJobsBatch } from "../queue/queue.service.ts";
-import { emitNotification, emitCalendarUpdate } from "../socket/socket.server.ts";
 
 export interface ReminderDispatcherPayload {
   reminderId: string;
@@ -28,7 +27,7 @@ export async function dispatchReminder(payload: ReminderDispatcherPayload): Prom
               ? "starting now"
               : `${payload.offsetMinutes} minutes before`;
 
-    // 1. Create in-app notification record if channel includes IN_APP or BOTH or SOCKET_IO
+    // 1. Create in-app notification record (polled by clients; no socket push)
     const { data: notifData } = await admin
       .from("notifications")
       .insert({
@@ -42,30 +41,10 @@ export async function dispatchReminder(payload: ReminderDispatcherPayload): Prom
       .select("id")
       .single();
 
-    const notifId = notifData?.id;
+    void notifData;
 
-    // 2. Dispatch via Socket.IO if channel is SOCKET_IO or BOTH
-    if (payload.channel === "SOCKET_IO" || payload.channel === "BOTH") {
-      emitNotification({
-        id: notifId || `rem_${Date.now()}`,
-        title: `Upcoming Event: ${payload.eventTitle}`,
-        category: "Schedule Reminder",
-        priority: payload.offsetMinutes <= 30 ? "HIGH" : "NORMAL",
-        date: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }),
-        body: `Event '${payload.eventTitle}' starts ${timeText} at ${payload.location}.`,
-        read: false,
-        actionType: "schedule",
-        actionLabel: "View Calendar",
-      });
-
-      emitCalendarUpdate({
-        type: "EVENT_REMINDER_TRIGGERED",
-        eventId: payload.eventId,
-        eventTitle: payload.eventTitle,
-        startTime: payload.startTime,
-        offsetMinutes: payload.offsetMinutes,
-      });
-    }
+    // 2. In-app notification row above is the delivery record; there is
+    // no realtime socket push (removed). Clients poll / refresh.
 
     // 3. Dispatch via Email if channel is EMAIL or BOTH
     if (payload.channel === "EMAIL" || payload.channel === "BOTH") {

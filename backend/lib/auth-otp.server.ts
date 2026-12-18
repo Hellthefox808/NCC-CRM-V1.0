@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { getAdmin } from "@backend/lib/ncc-db";
+import { getAdmin } from "./ncc-db.ts";
 
 export const OTP_TTL_MINUTES = 10;
 const MAX_ATTEMPTS = 5;
@@ -14,8 +14,28 @@ async function sha256(value: string): Promise<string> {
     .join("");
 }
 
-export const hashCode = (code: string, identifier: string) =>
-  sha256(`${code}:${identifier.trim().toLowerCase()}`);
+/**
+ * OTP codes are stored as HMAC-SHA256 keyed by a server secret, so a leaked
+ * `auth_otp_codes` table cannot be brute-forced offline (6-digit space).
+ * Secret source: `OTP_SECRET`, falling back to `SESSION_SECRET`. In
+ * production a missing secret fails closed; outside production a fixed
+ * dev-only secret keeps local flows working. Rotating the secret simply
+ * invalidates outstanding codes (10-minute TTL).
+ */
+function otpSecret(): string {
+  const secret = process.env.OTP_SECRET || process.env.SESSION_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("OTP_SECRET (or SESSION_SECRET) must be configured in production");
+  }
+  return "dev-only-otp-secret-not-for-production";
+}
+
+export const hashCode = async (code: string, identifier: string): Promise<string> =>
+  crypto
+    .createHmac("sha256", otpSecret())
+    .update(`${code}:${identifier.trim().toLowerCase()}`)
+    .digest("hex");
 
 export async function hashPassword(password: string, _identifier?: string): Promise<string> {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -45,7 +65,10 @@ export async function verifyPasswordHash(
   const legacyHash = await sha256(
     `ncc-portal:${(identifier || "").trim().toLowerCase()}:${password}`,
   );
-  return legacyHash === storedHash;
+  return (
+    legacyHash.length === storedHash.length &&
+    crypto.timingSafeEqual(Buffer.from(legacyHash), Buffer.from(storedHash))
+  );
 }
 
 export function generateOtp(): string {
@@ -239,10 +262,23 @@ export async function verifyOtp(
       }
 
       if (!hashesMatch) {
-        await admin
+        // Atomic conditional increment: only applies if attempts has not
+        // moved since our read and the code is still unconsumed, so
+        // parallel guesses cannot exceed MAX_ATTEMPTS.
+        const { data: bumped } = await admin
           .from("auth_otp_codes")
           .update({ attempts: row.attempts + 1 })
-          .eq("id", row.id);
+          .eq("id", row.id)
+          .eq("attempts", row.attempts)
+          .is("consumed_at", null)
+          .select("id");
+        if (!bumped || bumped.length === 0) {
+          return {
+            ok: false,
+            error: "Incorrect code. Request a new code.",
+            code: "OTP_INVALID",
+          };
+        }
         const left = MAX_ATTEMPTS - (row.attempts + 1);
         return {
           ok: false,
@@ -251,10 +287,21 @@ export async function verifyOtp(
         };
       }
 
-      await admin
+      // Atomic consumption: exactly one concurrent verifier wins.
+      const { data: consumedRows } = await admin
         .from("auth_otp_codes")
         .update({ consumed_at: new Date().toISOString() })
-        .eq("id", row.id);
+        .eq("id", row.id)
+        .is("consumed_at", null)
+        .lt("attempts", MAX_ATTEMPTS)
+        .select("id");
+      if (!consumedRows || consumedRows.length === 0) {
+        return {
+          ok: false,
+          error: "This code has already been used. Request a new one.",
+          code: "OTP_CONSUMED",
+        };
+      }
 
       // Also consume in memory if mirrored
       const memMatch = memoryOtps.find((m) => m.identifier === key && m.codeHash === row.code_hash);
@@ -338,15 +385,113 @@ export async function checkPortalPassword(
   identifier: string,
   password: string,
 ): Promise<boolean | null> {
+  const result = await verifyPortalCredential(identifier, password);
+  if (result.status === "not_activated") return null;
+  return result.status === "ok";
+}
+
+/**
+ * True only when PostgREST/Postgres reports that `app_credentials.role`
+ * does not exist yet (pre-migration deployment): SQLSTATE 42703
+ * (undefined_column) or PGRST204 (column not in schema cache). Timeouts
+ * and other fetch/DB errors return false so callers fail fast instead of
+ * retrying against an unreachable database.
+ */
+function isMissingRoleColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (code === "42703" || code === "PGRST204") return true;
+  return (
+    typeof message === "string" &&
+    /column\s+.*\brole\b.*does not exist|could not find the 'role' column/i.test(message)
+  );
+}
+
+export interface PortalCredentialResult {
+  status: "ok" | "invalid" | "not_activated";
+  /** Server-bound role from `app_credentials.role`; null pre-migration. */
+  credentialRole: string | null;
+}
+
+/**
+ * Verifies a portal password and returns the server-bound credential role.
+ * Reads `app_credentials.role` when present (Worker B migration); falls back
+ * to a role-less select on deployments without the column yet, in which case
+ * the caller resolves the role from officer/cadet records. A successful
+ * legacy unsalted-SHA-256 match is transparently upgraded to scrypt.
+ */
+export async function verifyPortalCredential(
+  identifier: string,
+  password: string,
+): Promise<PortalCredentialResult> {
   const admin = await getAdmin();
   const key = identifier.trim().toLowerCase();
-  const { data } = await admin
+
+  // Named row type: `role` is added by migration, so it stays optional here
+  // and generated Supabase types may not include it yet.
+  type CredentialRow = { password_hash: string; role?: string | null };
+  let row: CredentialRow | null = null;
+  // `role` arrives with Worker B's migration; generated types may lag.
+  const untypedAdmin = admin as unknown as {
+    from: (table: string) => {
+      select: (cols: string) => {
+        eq: (
+          col: string,
+          value: string,
+        ) => {
+          maybeSingle: () => Promise<{
+            data: CredentialRow | null;
+            error: unknown;
+          }>;
+        };
+      };
+    };
+  };
+  const withRole = await untypedAdmin
     .from("app_credentials")
-    .select("password_hash")
+    .select("password_hash, role")
     .eq("identifier", key)
     .maybeSingle();
-  if (!data) return null;
-  return verifyPasswordHash(password, (data as { password_hash: string }).password_hash, key);
+  if (!withRole.error) {
+    row = withRole.data;
+  } else if (isMissingRoleColumnError(withRole.error)) {
+    // Pre-migration deployment without app_credentials.role: retry
+    // role-less. Any other error (timeout, DB unreachable, 5xx) must NOT
+    // trigger a second query — it would just hang/time out again and
+    // double the login latency during an outage. Falling through with
+    // row=null yields the same generic not_activated 401 as an unknown
+    // identifier, so an outage leaks nothing about the account.
+    const withoutRole = await admin
+      .from("app_credentials")
+      .select("password_hash")
+      .eq("identifier", key)
+      .maybeSingle();
+    row = withoutRole.data as CredentialRow | null;
+  }
+
+  if (!row) return { status: "not_activated", credentialRole: null };
+  const credentialRole = typeof row.role === "string" ? row.role : null;
+  const ok = await verifyPasswordHash(password, row.password_hash, key);
+  if (!ok) return { status: "invalid", credentialRole };
+
+  if (!row.password_hash.startsWith("scrypt$")) {
+    // Upgrade-on-login: replace the legacy hash with scrypt (best effort;
+    // a failed upgrade must not block a valid sign-in).
+    try {
+      await admin
+        .from("app_credentials")
+        .update({
+          password_hash: await hashPassword(password, key),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("identifier", key)
+        .eq("password_hash", row.password_hash);
+    } catch {
+      // Retried on next successful login.
+    }
+  }
+
+  return { status: "ok", credentialRole };
 }
 
 export interface ActivationTokenResult {
@@ -503,16 +648,36 @@ export async function consumeActivationToken(
 
   const tokenHash = await sha256(rawToken.trim());
 
+  let consumedInDb = false;
   try {
     const admin = await getAdmin();
-    await admin
+    // Atomic: only the first concurrent consumer updates a row.
+    const { data: rows } = await admin
       .from("auth_otp_codes")
       .update({ consumed_at: new Date().toISOString() })
-      .eq("code_hash", tokenHash);
+      .eq("code_hash", tokenHash)
+      .is("consumed_at", null)
+      .select("id");
+    consumedInDb = Boolean(rows && rows.length > 0);
   } catch {
-    const memRec = memoryTokens.find((t) => t.tokenHash === tokenHash);
+    consumedInDb = false;
+  }
+  // Always consume the in-memory mirror too, so a DB-consumed token cannot
+  // be replayed through the memory fallback in verifyActivationToken.
+  const memMirror = memoryTokens.find((t) => t.tokenHash === tokenHash && !t.consumedAt);
+  if (consumedInDb && memMirror) memMirror.consumedAt = new Date();
+  if (!consumedInDb) {
+    const memRec = memMirror;
     if (memRec) {
       memRec.consumedAt = new Date();
+    } else if (check.identifier) {
+      // Token verified a moment ago but neither store could consume it:
+      // it was already consumed concurrently.
+      return {
+        ok: false,
+        error: "Invalid or already used activation token.",
+        code: "TOKEN_ALREADY_USED",
+      };
     }
   }
 

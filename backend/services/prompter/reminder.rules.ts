@@ -1,6 +1,6 @@
 export interface StandardReminderRule {
   offsetMinutes: number; // minutes relative to event start time
-  channel: "EMAIL" | "SOCKET_IO" | "IN_APP" | "BOTH";
+  channel: "EMAIL" | "IN_APP" | "BOTH";
   recipientScope: "ALL_CADETS" | "PI_STAFF" | "OFFICERS" | "SPECIFIC_USERS";
   label: string;
 }
@@ -20,13 +20,13 @@ export const DEFAULT_REMINDER_RULES: StandardReminderRule[] = [
   },
   {
     offsetMinutes: 30, // 30 minutes before
-    channel: "SOCKET_IO",
+    channel: "IN_APP",
     recipientScope: "ALL_CADETS",
     label: "30 minutes before",
   },
   {
     offsetMinutes: 0, // At event start
-    channel: "SOCKET_IO",
+    channel: "IN_APP",
     recipientScope: "ALL_CADETS",
     label: "Event start",
   },

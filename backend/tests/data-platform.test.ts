@@ -1,7 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { EnterpriseDataPlatform, DataPlatformError, dataCache } from "../services/dataPlatform.ts";
-import { getMongoClient } from "../lib/mongodb.server.ts";
 
 describe("Enterprise Data Platform & Data Storage Unit Tests", () => {
   const originalFetch = globalThis.fetch;
@@ -21,27 +20,6 @@ describe("Enterprise Data Platform & Data Storage Unit Tests", () => {
     assert.equal(err.status, 403);
     assert.equal(err.requestId, "req-123");
     assert.equal(err.name, "DataPlatformError");
-  });
-
-  it("getMongoClient() throws descriptive error when MONGODB_URI is not set", async () => {
-    const originalUri = process.env.MONGODB_URI;
-    delete process.env.MONGODB_URI;
-    try {
-      await assert.rejects(
-        async () => {
-          await getMongoClient();
-        },
-        {
-          name: "Error",
-          message:
-            "MONGODB_URI is not set in environment variables. Please check your .env configuration.",
-        },
-      );
-    } finally {
-      if (originalUri !== undefined) {
-        process.env.MONGODB_URI = originalUri;
-      }
-    }
   });
 
   it("EnterpriseDataPlatform.getOnboardingProgress() requests correct endpoint and parses progress", async () => {

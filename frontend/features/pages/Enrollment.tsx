@@ -103,6 +103,12 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [showAllErrors, setShowAllErrors] = useState<boolean>(false);
   const [submittedRecord, setSubmittedRecord] = useState<CadetRecord | null>(null);
+  // Minimal server response: { applicationNo, status, dispatches }.
+  const [submittedResult, setSubmittedResult] = useState<{
+    applicationNo: string;
+    status: string;
+    dispatches: { email: string; whatsapp: string; sms: string };
+  } | null>(null);
   const [copiedAppNo, setCopiedAppNo] = useState<boolean>(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
 
@@ -465,13 +471,23 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
 
       const res = await EnterpriseDataPlatform.submitEnrollment(payload);
 
-      if (!res.success || !res.data?.enrollment) {
+      if (!res.success || !res.data?.applicationNo) {
         throw new Error(res.error || "Failed to submit cadet enrollment application.");
       }
 
       await clearDraft();
-      setSubmittedRecord(res.data.enrollment);
-      onSuccessSubmitted?.(res.data.enrollment);
+      setSubmittedResult(res.data);
+      // Printable slip is built from the details the applicant just
+      // entered plus the server-issued application number/status; the
+      // server no longer echoes the full record back.
+      const localRecord: CadetRecord = {
+        ...payload,
+        id: res.data.applicationNo,
+        applicationDate: new Date().toISOString().split("T")[0],
+        status: res.data.status as CadetRecord["status"],
+      };
+      setSubmittedRecord(localRecord);
+      onSuccessSubmitted?.(localRecord);
 
       confetti({
         particleCount: 120,
@@ -713,7 +729,7 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
 
           {submittedRecord ? (
             /* Successful Submission View */
-            <div className="space-y-8">
+            <div className="space-y-8" aria-live="polite">
               <div className="flex items-start gap-5">
                 <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 shadow-inner">
                   <CheckCircle2 className="w-8 h-8" strokeWidth={2.5} />
@@ -739,13 +755,15 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                     </p>
                     <div className="flex items-center justify-between gap-2 mt-1">
                       <p className="text-lg md:text-xl font-black text-slate-900 tracking-wider font-mono">
-                        {submittedRecord.id}
+                        {submittedResult?.applicationNo ?? submittedRecord.id}
                       </p>
                       <button
                         type="button"
                         onClick={async () => {
                           if (navigator.clipboard) {
-                            await navigator.clipboard.writeText(submittedRecord.id);
+                            await navigator.clipboard.writeText(
+                              submittedResult?.applicationNo ?? submittedRecord.id,
+                            );
                             setCopiedAppNo(true);
                             setTimeout(() => setCopiedAppNo(false), 2500);
                           }
@@ -786,10 +804,25 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                       Current Status
                     </p>
                     <span className="inline-block bg-emerald-100 text-emerald-800 font-extrabold px-3 py-1 rounded-full text-xs border border-emerald-300">
-                      {submittedRecord.status}
+                      {submittedResult?.status ?? submittedRecord.status}
                     </span>
                   </div>
                 </div>
+
+                {submittedResult && (
+                  <div className="p-4 bg-white border border-slate-200 rounded-2xl text-sm text-slate-700">
+                    <p className="font-bold text-slate-900 mb-2">Confirmation messages</p>
+                    <ul className="space-y-1 text-xs font-semibold">
+                      <li>Email: {submittedResult.dispatches.email}</li>
+                      <li>WhatsApp: {submittedResult.dispatches.whatsapp}</li>
+                      <li>SMS: {submittedResult.dispatches.sms}</li>
+                    </ul>
+                    <p className="text-xs text-slate-500 mt-2">
+                      Keep your application number and date of birth safe — both are needed to track
+                      your status online.
+                    </p>
+                  </div>
+                )}
 
                 <div className="p-4 bg-white border border-slate-200 rounded-2xl text-sm text-slate-700 leading-relaxed">
                   <strong className="text-slate-900 font-bold">Physical Test Instructions:</strong>{" "}
@@ -813,7 +846,9 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => openStatusModalWithQuery?.(submittedRecord.id)}
+                  onClick={() =>
+                    openStatusModalWithQuery?.(submittedResult?.applicationNo ?? submittedRecord.id)
+                  }
                   className="bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-bold px-5 py-3 rounded-xl text-sm flex items-center gap-2 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -826,6 +861,7 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                   onClick={async () => {
                     await clearDraft();
                     setSubmittedRecord(null);
+                    setSubmittedResult(null);
                     setActiveStep(1);
                   }}
                   className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold px-5 py-3 rounded-xl text-sm cursor-pointer"
@@ -1038,7 +1074,7 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                               onChange={handleChange}
                               onBlur={handleBlur}
                               aria-invalid={!!visibleErrors.aadhaarNumber}
-                              placeholder="8472 1928 4012"
+                              placeholder="0000 0000 0000"
                               className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-mono font-bold tracking-wider text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
                               required
                             />

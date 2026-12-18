@@ -1,7 +1,12 @@
 /**
- * Chat Authentication and Session Resolution Helper
+ * Chat Authentication and Session Resolution Helper.
+ *
+ * Identity is session-only: the HttpOnly `ncc_session` cookie resolved
+ * against `app_sessions` (via requireOfficer / requireCadetSession).
+ * Hardcoded dev tokens and client identity headers are NOT accepted — they
+ * were removed in the P0 hardening pass; any such request is unauthenticated.
  */
-import { requireOfficer, requireCadetSession, bearer } from "@backend/lib/cadet-registry.server";
+import { requireOfficer, requireCadetSession } from "./cadet-registry.server.ts";
 
 export interface ResolvedChatUser {
   id: string;
@@ -10,52 +15,20 @@ export interface ResolvedChatUser {
 }
 
 export async function resolveChatUser(request: Request): Promise<ResolvedChatUser | null> {
-  // Check officer session
   const officerGate = await requireOfficer(request);
   if (officerGate.ok) {
     return {
       id: "officer_ano",
-      name: officerGate.officerName || "Capt. Dr. Animesh Roy (ANO)",
+      name: officerGate.officerName || "Associate NCC Officer (ANO)",
       role: "ADMIN",
     };
   }
 
-  // Check cadet session
   const cadetGate = await requireCadetSession(request);
   if (cadetGate.ok) {
     return {
       id: cadetGate.cadetId || "cadet_default",
       name: "NCC Cadet",
-      role: "CADET",
-    };
-  }
-
-  // Fallback for development / mock authorization header or test harness
-  const token = bearer(request);
-  const headerUserId = request.headers.get("x-user-id");
-  const headerUserName = request.headers.get("x-user-name");
-  const headerUserRole = request.headers.get("x-user-role");
-
-  if (headerUserId) {
-    return {
-      id: headerUserId,
-      name: headerUserName || headerUserId,
-      role: (headerUserRole || "CADET").toUpperCase(),
-    };
-  }
-
-  if (token === "dev-officer-token") {
-    return {
-      id: "officer_ano",
-      name: "Capt. Dr. Animesh Roy (ANO)",
-      role: "ADMIN",
-    };
-  }
-
-  if (token === "dev-cadet-token") {
-    return {
-      id: "cadet_default",
-      name: "Senior Under Officer (SUO) Cadet",
       role: "CADET",
     };
   }

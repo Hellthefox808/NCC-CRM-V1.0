@@ -50,7 +50,7 @@ describe("Tier 1: Data Sanitization, UIDAI Verhoeff Checksum & ID Security Tests
       assert.throws(() => sanitizeAadhaar("1234567890"), /must be exactly 12 digits/);
       assert.throws(() => sanitizeAadhaar("9876543210987"), /must be exactly 12 digits/);
       // Tampered check digit
-      assert.throws(() => sanitizeAadhaar("987654321090"), /checksum/i);
+      assert.throws(() => sanitizeAadhaar("200000000007"), /checksum/i);
     });
   });
 
@@ -86,7 +86,7 @@ describe("Tier 1: Data Sanitization, UIDAI Verhoeff Checksum & ID Security Tests
         course: "BCA",
         mobile: "9876543210",
         email: "amitabh@sbu.ac.in",
-        aadhaar_number: "987654321098",
+        aadhaar_number: "200000000006",
         bank_account_number: "123456789012",
         guardian_mobile: "9876543211",
         created_at: new Date().toISOString(),
@@ -107,11 +107,11 @@ describe("Tier 1: Data Sanitization, UIDAI Verhoeff Checksum & ID Security Tests
       assert.equal(masked.guardianMobile, undefined);
     });
 
-    it("mapCadet() masks sensitive identifiers when revealSensitive is false", () => {
+    it("mapCadet() always masks sensitive identifiers, even when revealSensitive is true", () => {
       const row = {
         id: "cadet-uuid-1",
         full_name: "Pooja Kumari",
-        bank_account_number: "987654321098",
+        bank_account_number: "200000000006",
         aadhaar_number: "123456789012",
         rank: "Cadet",
         batch: "Batch-II",
@@ -119,14 +119,14 @@ describe("Tier 1: Data Sanitization, UIDAI Verhoeff Checksum & ID Security Tests
 
       const masked = mapCadet(row, false);
       assert.ok(String(masked.bankAccountNumber).startsWith("•"));
-      assert.ok(String(masked.bankAccountNumber).endsWith("1098"));
+      assert.ok(String(masked.bankAccountNumber).endsWith("0006"));
       assert.ok(String(masked.aadhaarNumber).startsWith("•"));
       assert.ok(String(masked.aadhaarNumber).endsWith("9012"));
 
-      // When revealSensitive is true, unmasked values are preserved
-      const unmasked = mapCadet(row, true);
-      assert.equal(unmasked.bankAccountNumber, "987654321098");
-      assert.equal(unmasked.aadhaarNumber, "123456789012");
+      // revealSensitive is ignored: there is no unmasked API path.
+      const revealAttempt = mapCadet(row, true);
+      assert.equal(revealAttempt.bankAccountNumber, masked.bankAccountNumber);
+      assert.equal(revealAttempt.aadhaarNumber, masked.aadhaarNumber);
     });
   });
 

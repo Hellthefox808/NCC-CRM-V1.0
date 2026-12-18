@@ -69,16 +69,25 @@ export const Route = createFileRoute("/api/v1/export-excel")({
 
           const csvContent = "\uFEFF" + generateCsv(nominalRollData);
 
-          // Record audit log event for export data action
-          const { logAuditEvent } = await import("@backend/lib/audit-log.server");
+          // Awaited register-export audit with the real session actor.
+          // If the audit write fails, do not release the export.
+          const { auditRegisterAccess } = await import("@backend/lib/audit-log.server");
           const { extractClientIp } = await import("@backend/lib/validation.schemas");
-          logAuditEvent({
-            actor: "ANO Officer",
-            action: "export_data",
-            target: "Nominal Roll CSV Export",
+          const audit = await auditRegisterAccess({
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
+            kind: "export",
+            target: "cadet_enrollments_csv",
             ip: extractClientIp(request),
-            metadata: { count: enrollments.length },
+            recordCount: enrollments.length,
           });
+          if (!audit.ok) {
+            console.error("[export-excel] register-export audit failed:", audit.error);
+            return json(
+              { success: false, error: "Export could not be audited and was not released." },
+              500,
+            );
+          }
 
           return new Response(csvContent, {
             headers: {

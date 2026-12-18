@@ -156,18 +156,27 @@ describe("Tier 1: Cryptographic Pipeline, Authentication & Token Security Tests"
   });
 
   describe("4. Session Token Extraction & RBAC Gates", () => {
-    it("extracts bearer token from Authorization header or cookie", () => {
+    it("extracts session only from cookie; Authorization header ignored", () => {
       const fakeToken = "sess_" + crypto.randomBytes(32).toString("hex");
 
       const authHeaderReq = new Request("http://localhost", {
         headers: { authorization: `Bearer ${fakeToken}` },
       });
-      assert.equal(bearer(authHeaderReq), fakeToken);
+      // Cookie-only sessions: bearer header auth is not accepted.
+      assert.equal(bearer(authHeaderReq), null);
 
       const cookieReq = new Request("http://localhost", {
         headers: { cookie: `ncc_session=${fakeToken}; Path=/` },
       });
       assert.equal(bearer(cookieReq), fakeToken);
+
+      const bothReq = new Request("http://localhost", {
+        headers: {
+          authorization: `Bearer ${"sess_" + "0".repeat(64)}`,
+          cookie: `ncc_session=${fakeToken}; Path=/`,
+        },
+      });
+      assert.equal(bearer(bothReq), fakeToken);
 
       const emptyReq = new Request("http://localhost");
       assert.equal(bearer(emptyReq), null);

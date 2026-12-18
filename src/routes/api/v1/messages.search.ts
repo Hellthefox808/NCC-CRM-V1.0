@@ -22,7 +22,8 @@ export const Route = createFileRoute("/api/v1/messages/search")({
             data: { messages: results, count: results.length },
           });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Search failed";
+          console.error("[api] request failed", err);
+          const msg = "Search failed";
           return json({ success: false, error: msg }, 500);
         }
       },

@@ -1,17 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
-import {
-  emitCalendarEventUpdated,
-  emitCalendarEventCancelled,
-} from "@backend/services/socket/socket.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 
 export const Route = createFileRoute("/api/v1/calendar/$id")({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ request, params }) => {
         try {
           const { id } = params;
           const admin = await getAdmin();
@@ -26,16 +23,32 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
             return json({ success: false, error: "Calendar event not found" }, 404);
           }
 
-          const { data: attendees } = await admin
-            .from("calendar_event_attendees")
-            .select("*")
-            .eq("event_id", id);
+          // Drafts are officer-only; attendee/reminder detail is officer-only.
+          const { requireOfficer } = await import("@backend/lib/cadet-registry.server");
+          const officerGate = await requireOfficer(request);
+          if (!officerGate.ok && event.status !== "PUBLISHED") {
+            return json({ success: false, error: "Calendar event not found" }, 404);
+          }
 
-          const { data: reminders } = await admin
-            .from("calendar_event_reminders")
-            .select("*")
-            .eq("event_id", id)
-            .order("offset_minutes", { ascending: false });
+          const attendees = officerGate.ok
+            ? (
+                await admin
+                  .from("calendar_event_attendees")
+                  .select("*")
+                  .eq("event_id", id)
+                  .limit(100)
+              ).data
+            : [];
+          const reminders = officerGate.ok
+            ? (
+                await admin
+                  .from("calendar_event_reminders")
+                  .select("*")
+                  .eq("event_id", id)
+                  .order("offset_minutes", { ascending: false })
+                  .limit(100)
+              ).data
+            : [];
 
           return json({
             success: true,
@@ -56,7 +69,12 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         try {
           const admin = await getAdmin();
@@ -112,9 +130,6 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
             await prompterEngine.updateEventReminders(id, body.startTime as string);
           }
 
-          // Socket.IO Broadcast
-          emitCalendarEventUpdated(updated);
-
           // Non-blocking Async Update Email Job
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");
           const recipients = (cadets ?? [])
@@ -169,9 +184,6 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
 
           const { error } = await admin.from("calendar_events").delete().eq("id", id);
           if (error) throw error;
-
-          // Socket.IO Broadcast
-          emitCalendarEventCancelled(id, "Deleted by officer");
 
           // Audit Log
           await recordAuditLog({

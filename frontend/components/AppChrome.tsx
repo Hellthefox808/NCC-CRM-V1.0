@@ -267,7 +267,6 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
         isOpen={shell.statusModalOpen}
         onClose={shell.closeStatusModal}
         initialQuery={shell.statusQuery}
-        onOpenPrintableSlip={shell.setPrintableRecord}
       />
 
       <AiCadreAssistant isOpen={shell.aiAssistantOpen} onClose={shell.closeAiAssistant} />

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { requireCadetSession } from "@backend/lib/cadet-registry.server";
 import {
@@ -94,7 +95,12 @@ export const Route = createFileRoute("/api/v1/onboarding")({
           const { data: user } = await db
             .from("cadet_users")
             .select("id, cadet_id, email, account_status")
-            .or(`cadet_id.eq.${cadetId},email.eq.${cadetId}`)
+            .or(
+              [
+                postgrestOrClause("cadet_id", "eq", String(cadetId)),
+                postgrestOrClause("email", "eq", String(cadetId)),
+              ].join(","),
+            )
             .maybeSingle();
 
           const userId = user?.id || cadetId;
@@ -243,7 +249,12 @@ export const Route = createFileRoute("/api/v1/onboarding")({
           const { data: user } = await db
             .from("cadet_users")
             .select("id, cadet_id, email, account_status")
-            .or(`cadet_id.eq.${cadetId},email.eq.${cadetId}`)
+            .or(
+              [
+                postgrestOrClause("cadet_id", "eq", String(cadetId)),
+                postgrestOrClause("email", "eq", String(cadetId)),
+              ].join(","),
+            )
             .maybeSingle();
 
           const userId = user?.id || cadetId;
@@ -352,8 +363,7 @@ export const Route = createFileRoute("/api/v1/onboarding")({
             },
           });
         } catch (err: unknown) {
-          const errorMessage =
-            err instanceof Error ? err.message : "Failed to update onboarding progress";
+          const errorMessage = "Failed to update onboarding progress";
           return json({ success: false, error: errorMessage }, 500);
         }
       },

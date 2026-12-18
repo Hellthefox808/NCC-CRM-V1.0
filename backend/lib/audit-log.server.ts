@@ -1,14 +1,22 @@
 /**
  * Structured security audit logging for the NCC portal.
  *
- * Records security-sensitive events (login, logout, password changes, etc.)
- * through configured audit log transports (e.g. JSON stdout, external log management)
- * and the `audit_logs` database table.
+ * Records security-sensitive events through configured transports (JSON
+ * stdout, external log management) and the `audit_logs` database table.
  *
  * RULES:
  *   - NEVER log passwords, OTP codes, or raw session tokens.
  *   - NEVER log Aadhaar numbers, bank account numbers, or other PII.
- *   - Session IDs (UUIDs) are safe to log for correlation.
+ *     Metadata is sanitised here as a backstop (sensitive keys dropped,
+ *     long digit runs masked), but callers must not pass PII in the first
+ *     place.
+ *   - Writes are AWAITED. Callers get `{ ok }` back and must surface
+ *     failures (log + response flag) instead of silently dropping events.
+ *
+ * Call sites for register access (Worker A / coordinator): cadet register
+ * list/read routes and export routes should await
+ * `auditRegisterAccess({ actorId: gate.actorId, actorRole: gate.role, ... })`
+ * before returning data.
  */
 
 import { getAdmin } from "@backend/lib/ncc-db";
@@ -30,10 +38,19 @@ export type AuditAction =
   | "onboarding_completed"
   | "notification_broadcast"
   | "roster_sync"
-  | "export_data";
+  | "export_data"
+  | "register_read"
+  | "register_export"
+  | "leave_create"
+  | "leave_decision"
+  | "discipline_create"
+  | "attendance_mark"
+  | "photo_upload";
 
 export interface AuditEvent {
+  /** Real actor id (session email / enrollment id), never a display label alone. */
   actor: string;
+  actorRole?: string;
   action: AuditAction;
   target: string;
   ip?: string;
@@ -44,6 +61,7 @@ export interface StructuredAuditEntry {
   level: "audit";
   ts: string;
   actor: string;
+  actorRole?: string;
   action: AuditAction;
   target: string;
   ip: string;
@@ -52,9 +70,28 @@ export interface StructuredAuditEntry {
 
 export type AuditLogTransport = (entry: StructuredAuditEntry) => void | Promise<void>;
 
-/**
- * Default stdout transport that outputs formatted structured JSON.
- */
+const SENSITIVE_KEY =
+  /(aadhaar|bank|account_?number|password|otp|token|secret|ifsc|mobile|phone|dob|address)/i;
+
+/** Drops sensitive keys and masks long digit runs in string values. */
+export function sanitizeAuditMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (!metadata) return undefined;
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(metadata)) {
+    if (SENSITIVE_KEY.test(key)) continue;
+    if (typeof value === "string") {
+      clean[key] = value.replace(/\d{9,}/g, (digits) => `••••${digits.slice(-4)}`);
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+      clean[key] = sanitizeAuditMetadata(value as Record<string, unknown>);
+    } else {
+      clean[key] = value;
+    }
+  }
+  return Object.keys(clean).length ? clean : undefined;
+}
+
 const defaultConsoleTransport: AuditLogTransport = (entry: StructuredAuditEntry) => {
   const formatted = JSON.stringify(entry) + "\n";
   if (typeof process !== "undefined" && process.stdout?.write) {
@@ -66,75 +103,83 @@ const defaultConsoleTransport: AuditLogTransport = (entry: StructuredAuditEntry)
 
 let activeTransports: AuditLogTransport[] = [defaultConsoleTransport];
 
-/**
- * Registers an additional audit log transport (e.g., Datadog, CloudWatch, Sentry, SIEM).
- */
 export function addAuditTransport(transport: AuditLogTransport): void {
   activeTransports.push(transport);
 }
 
-/**
- * Resets active transports to default (or a custom list), useful for tests or environment configuration.
- */
 export function resetAuditTransports(customTransports?: AuditLogTransport[]): void {
   activeTransports = customTransports ? [...customTransports] : [defaultConsoleTransport];
 }
 
-/**
- * Emits a structured audit log entry across all active transports.
- * Transport execution errors are safely caught so audit logging never interrupts application flow.
- */
-export function emitAuditLog(entry: StructuredAuditEntry): void {
+/** Emits to all transports, awaiting async ones; failures are reported, not hidden. */
+export async function emitAuditLog(
+  entry: StructuredAuditEntry,
+): Promise<{ ok: boolean; errors: string[] }> {
+  const errors: string[] = [];
   for (const transport of activeTransports) {
     try {
-      const res = transport(entry);
-      if (res && typeof (res as Promise<void>).catch === "function") {
-        (res as Promise<void>).catch((err) => {
-          console.error("[audit-log] Async transport error:", err);
-        });
-      }
+      await transport(entry);
     } catch (err) {
-      console.error("[audit-log] Sync transport error:", err);
+      const message = err instanceof Error ? err.message : String(err);
+      errors.push(message);
+      console.error("[audit-log] Transport error:", message);
     }
   }
+  return { ok: errors.length === 0, errors };
+}
+
+export interface AuditResult {
+  ok: boolean;
+  /** True when persisted without actor_role (pre-migration schema). */
+  degraded?: boolean;
+  error?: string;
 }
 
 /**
- * Logs an audit event. This is fire-and-forget — it never throws or blocks
- * the calling request handler. Database write failures are logged safely.
+ * Logs an audit event and AWAITS persistence. Returns a result the caller
+ * must check: on `ok: false`, surface it (server log at minimum; do not
+ * claim the action was audited).
  */
-export function logAuditEvent(event: AuditEvent): void {
+export async function logAuditEvent(event: AuditEvent): Promise<AuditResult> {
   const timestamp = new Date().toISOString();
+  const metadata = sanitizeAuditMetadata(event.metadata);
 
   const logEntry: StructuredAuditEntry = {
     level: "audit",
     ts: timestamp,
     actor: event.actor,
+    ...(event.actorRole ? { actorRole: event.actorRole } : {}),
     action: event.action,
     target: event.target,
     ip: event.ip || "unknown",
-    ...(event.metadata && Object.keys(event.metadata).length > 0 ? { meta: event.metadata } : {}),
+    ...(metadata ? { meta: metadata } : {}),
   };
 
-  emitAuditLog(logEntry);
-
-  // Async database persistence — fire-and-forget
-  persistAuditEvent(event, timestamp).catch((err) => {
-    console.error("[audit-log] Failed to persist audit event:", err);
-  });
+  const transport = await emitAuditLog(logEntry);
+  const persisted = await persistAuditEvent({ ...event, metadata }, timestamp);
+  if (!persisted.ok) {
+    console.error("[audit-log] Failed to persist audit event:", persisted.error);
+  }
+  return {
+    ok: transport.ok && persisted.ok,
+    degraded: persisted.degraded,
+    error: persisted.error || transport.errors[0],
+  };
 }
 
 export async function recordAuditLog(params: {
   actorId?: string;
   actor?: string;
+  actorRole?: string;
   action: string;
   target: string;
   details?: string;
   metadata?: Record<string, unknown>;
   ip?: string;
-}): Promise<void> {
-  logAuditEvent({
+}): Promise<AuditResult> {
+  return logAuditEvent({
     actor: params.actorId || params.actor || "system",
+    actorRole: params.actorRole,
     action: params.action as AuditAction,
     target: params.target,
     ip: params.ip,
@@ -145,19 +190,59 @@ export async function recordAuditLog(params: {
   });
 }
 
-async function persistAuditEvent(event: AuditEvent, timestamp: string): Promise<void> {
+/**
+ * Audit helper for cadet-register reads/exports. Register routes (Worker A)
+ * and export routes must await this before returning register data; if it
+ * returns `ok: false`, log loudly and consider failing the export.
+ */
+export async function auditRegisterAccess(params: {
+  actorId: string;
+  actorRole?: string;
+  kind: "read" | "export";
+  target: string;
+  ip?: string;
+  recordCount?: number;
+}): Promise<AuditResult> {
+  return logAuditEvent({
+    actor: params.actorId,
+    actorRole: params.actorRole,
+    action: params.kind === "export" ? "register_export" : "register_read",
+    target: params.target,
+    ip: params.ip,
+    metadata: params.recordCount !== undefined ? { recordCount: params.recordCount } : undefined,
+  });
+}
+
+async function persistAuditEvent(
+  event: AuditEvent,
+  timestamp: string,
+): Promise<{ ok: boolean; degraded?: boolean; error?: string }> {
   try {
     const admin = await getAdmin();
-    await admin.from("audit_logs").insert({
+    const base = {
       actor: event.actor,
       action: event.action,
       target: event.target,
       ip: event.ip || "unknown",
-      metadata: event.metadata ? JSON.stringify(event.metadata) : null,
+      // jsonb column: pass the object itself, never a JSON string of it.
+      metadata: event.metadata ?? null,
       created_at: timestamp,
-    });
-  } catch {
-    // Silently fail — audit logging must never break the application.
-    // The structured log transport above ensures the event is always recorded.
+    };
+    const db = admin as unknown as {
+      from: (table: string) => {
+        insert: (row: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
+      };
+    };
+    const withRole = await db
+      .from("audit_logs")
+      .insert({ ...base, actor_role: event.actorRole ?? null });
+    if (!withRole.error) return { ok: true };
+    // Pre-migration schema (no actor_role column): retry legacy shape and
+    // report degraded so the gap is visible until the migration is applied.
+    const legacy = await db.from("audit_logs").insert(base);
+    if (!legacy.error) return { ok: true, degraded: true };
+    return { ok: false, error: legacy.error.message };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }

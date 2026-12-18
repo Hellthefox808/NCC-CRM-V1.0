@@ -22,6 +22,7 @@ import { Route as NoticesRouteImport } from './routes/notices'
 import { Route as ApiV1ActivitiesRouteImport } from './routes/api/v1/activities'
 import { Route as ApiV1AiChatRouteImport } from './routes/api/v1/ai-chat'
 import { Route as ApiV1AnnualPlansRouteImport } from './routes/api/v1/annual-plans'
+import { Route as ApiV1AttendanceRouteImport } from './routes/api/v1/attendance'
 import { Route as ApiV1AuditRouteImport } from './routes/api/v1/audit'
 import { Route as ApiV1CadetsRouteImport } from './routes/api/v1/cadets'
 import { Route as ApiV1CalendarRouteImport } from './routes/api/v1/calendar'
@@ -132,6 +133,11 @@ const ApiV1AiChatRoute = ApiV1AiChatRouteImport.update({
 const ApiV1AnnualPlansRoute = ApiV1AnnualPlansRouteImport.update({
   id: '/api/v1/annual-plans',
   path: '/api/v1/annual-plans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AttendanceRoute = ApiV1AttendanceRouteImport.update({
+  id: '/api/v1/attendance',
+  path: '/api/v1/attendance',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1AuditRoute = ApiV1AuditRouteImport.update({
@@ -395,6 +401,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRoute
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -456,6 +463,7 @@ export interface FileRoutesByTo {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRoute
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -518,6 +526,7 @@ export interface FileRoutesById {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRoute
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -581,6 +590,7 @@ export interface FileRouteTypes {
     | '/api/v1/activities'
     | '/api/v1/ai-chat'
     | '/api/v1/annual-plans'
+    | '/api/v1/attendance'
     | '/api/v1/audit'
     | '/api/v1/cadets'
     | '/api/v1/calendar'
@@ -642,6 +652,7 @@ export interface FileRouteTypes {
     | '/api/v1/activities'
     | '/api/v1/ai-chat'
     | '/api/v1/annual-plans'
+    | '/api/v1/attendance'
     | '/api/v1/audit'
     | '/api/v1/cadets'
     | '/api/v1/calendar'
@@ -703,6 +714,7 @@ export interface FileRouteTypes {
     | '/api/v1/activities'
     | '/api/v1/ai-chat'
     | '/api/v1/annual-plans'
+    | '/api/v1/attendance'
     | '/api/v1/audit'
     | '/api/v1/cadets'
     | '/api/v1/calendar'
@@ -765,6 +777,7 @@ export interface RootRouteChildren {
   ApiV1ActivitiesRoute: typeof ApiV1ActivitiesRoute
   ApiV1AiChatRoute: typeof ApiV1AiChatRoute
   ApiV1AnnualPlansRoute: typeof ApiV1AnnualPlansRoute
+  ApiV1AttendanceRoute: typeof ApiV1AttendanceRoute
   ApiV1AuditRoute: typeof ApiV1AuditRoute
   ApiV1CadetsRoute: typeof ApiV1CadetsRouteWithChildren
   ApiV1CalendarRoute: typeof ApiV1CalendarRouteWithChildren
@@ -886,6 +899,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/annual-plans'
       fullPath: '/api/v1/annual-plans'
       preLoaderRoute: typeof ApiV1AnnualPlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/attendance': {
+      id: '/api/v1/attendance'
+      path: '/api/v1/attendance'
+      fullPath: '/api/v1/attendance'
+      preLoaderRoute: typeof ApiV1AttendanceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/audit': {
@@ -1376,6 +1396,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1ActivitiesRoute: ApiV1ActivitiesRoute,
   ApiV1AiChatRoute: ApiV1AiChatRoute,
   ApiV1AnnualPlansRoute: ApiV1AnnualPlansRoute,
+  ApiV1AttendanceRoute: ApiV1AttendanceRoute,
   ApiV1AuditRoute: ApiV1AuditRoute,
   ApiV1CadetsRoute: ApiV1CadetsRouteWithChildren,
   ApiV1CalendarRoute: ApiV1CalendarRouteWithChildren,
