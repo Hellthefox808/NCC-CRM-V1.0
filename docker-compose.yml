@@ -1,7 +1,6 @@
-version: "3.8"
-
+# Local/self-hosted stack. All secrets come from the environment (.env);
+# there are intentionally no fallback/default secret values.
 services:
-  # Nginx Reverse Proxy & Load Balancer
   nginx:
     image: nginx:alpine
     container_name: ncc_load_balancer
@@ -16,105 +15,97 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test:
-        ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:80/api/v1/health || exit 1"]
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:80/api/v1/health || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3
 
-  # Redis caching & distributed rate-limiting service (Bound to localhost with password protection)
   redis:
     image: redis:7-alpine
     container_name: ncc_redis
     ports:
       - "127.0.0.1:6379:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     command: >
-      redis-server
-      --requirepass ${REDIS_PASSWORD:-ncc_production_secret_2026}
-      --save 60 1
-      --loglevel notice
+      redis-server --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      --save 60 1 --loglevel notice
     volumes:
       - redis_data:/data
     restart: unless-stopped
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "redis-cli -a $${REDIS_PASSWORD:-ncc_production_secret_2026} ping | grep PONG",
-        ]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # NCC Web Application Node 1 (TanStack Start / Nitro SSR)
   ncc-app-1:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?VITE_SUPABASE_URL is required}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?VITE_SUPABASE_ANON_KEY is required}
     container_name: ncc_app_node_1
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-ncc_production_secret_2026}@redis:6379
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - DATABASE_URL=${DATABASE_URL:-}
-      - DIRECT_URL=${DIRECT_URL:-}
-      - MONGODB_URI=${MONGODB_URI}
-      - MONGODB_DB_NAME=${MONGODB_DB_NAME:-ncc_crm}
+      NODE_ENV: production
+      PORT: "3000"
+      TRUST_PROXY: "true"
+      APP_URL: ${APP_URL:-}
+      SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?SUPABASE_SERVICE_ROLE_KEY is required}
+      OTP_SECRET: ${OTP_SECRET:?OTP_SECRET is required}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     depends_on:
       redis:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "--no-verbose",
-          "--tries=1",
-          "--spider",
-          "http://localhost:3000/api/v1/health?type=liveness",
-        ]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/v1/health"]
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
 
-  # NCC Web Application Node 2 (TanStack Start / Nitro SSR)
   ncc-app-2:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?VITE_SUPABASE_URL is required}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?VITE_SUPABASE_ANON_KEY is required}
     container_name: ncc_app_node_2
     environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-ncc_production_secret_2026}@redis:6379
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - DATABASE_URL=${DATABASE_URL:-}
-      - DIRECT_URL=${DIRECT_URL:-}
-      - MONGODB_URI=${MONGODB_URI}
-      - MONGODB_DB_NAME=${MONGODB_DB_NAME:-ncc_crm}
+      NODE_ENV: production
+      PORT: "3000"
+      TRUST_PROXY: "true"
+      APP_URL: ${APP_URL:-}
+      SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL is required}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?SUPABASE_SERVICE_ROLE_KEY is required}
+      OTP_SECRET: ${OTP_SECRET:?OTP_SECRET is required}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     depends_on:
       redis:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "--no-verbose",
-          "--tries=1",
-          "--spider",
-          "http://localhost:3000/api/v1/health?type=liveness",
-        ]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/v1/health"]
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 15s
 
 volumes:
   redis_data:

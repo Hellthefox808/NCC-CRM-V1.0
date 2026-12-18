@@ -1,5 +1,11 @@
 # NCC PORTAL — FINAL SECURITY AUDIT REPORT
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Date**: 2026-08-11  
 **Audit Standard**: OWASP Top 10:2025 / OWASP ASVS 5.0.0 / OWASP API Security Top 10:2023  
 **Status**: **PASS (PRODUCTION READY)**

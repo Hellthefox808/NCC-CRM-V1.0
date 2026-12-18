@@ -1,202 +1,101 @@
-name: NCC CI Quality Pipeline
-
+name: CI
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
-  NODE_VERSION: "22.x"
+  NODE_ENV: test
   NITRO_PRESET: node-server
-  JWT_SECRET: ci-test-jwt-secret-key-32-chars-long
-  SESSION_SECRET: ci-test-session-secret-key-32-bytes
-  VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}
-  VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}
-  SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}
-  SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || 'sb_secret_ci_mock_test_key_placeholder' }}
-  DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/ncc_test?pgbouncer=true' }}
-  DIRECT_URL: ${{ secrets.DIRECT_URL || 'postgresql://postgres:postgres@localhost:5432/ncc_test' }}
-  MONGODB_URI: ${{ secrets.MONGODB_URI || 'mongodb://localhost:27017/ncc_test' }}
-
+  # Synthetic CI-only values; real deployments inject their own secrets.
+  SUPABASE_URL: https://ci-placeholder.supabase.co
+  VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+  SUPABASE_ANON_KEY: ci-placeholder-anon-key
+  VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+  SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+  OTP_SECRET: ci-only-otp-secret-not-for-production
+  TRUST_PROXY: "false"
 jobs:
-  lint:
-    name: Lint & Code Style
+  quality:
+    name: Lint, typecheck, unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
 
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Run ESLint
-        run: npm run lint
-
-  typecheck:
-    name: TypeScript Static Typecheck
+  scan:
+    name: PII and secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm run scan:pii
 
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client
-        run: npm run prisma:generate
-
-      - name: Run Typecheck
-        run: npm run typecheck
-
-  test:
-    name: Unit & Integration Test Suite
+  audit:
+    name: Dependency audit (production, high+)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm audit --omit=dev --audit-level=high
 
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client
-        run: npm run prisma:generate
-
-      - name: Execute Test Matrix
-        run: npm run test
-        env:
-          NODE_ENV: test
-
-  prisma-validate:
-    name: Prisma Schema & ORM Generation
+  e2e:
+    name: End-to-end tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Validate Prisma Schema
-        run: npm run prisma:validate
-
-      - name: Generate Prisma Client
-        run: npm run prisma:generate
-
-  security-check:
-    name: Security Vulnerability Scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-
-      - name: Audit Critical Dependencies
-        run: npm audit --audit-level=critical
-
-      - name: Verify Secret Sanitization in Git
-        run: |
-          if git log -p -n 10 --all --full-history -- ".env*" | grep -E "AKIA[0-9A-Z]{16}|BEGIN PRIVATE KEY"; then
-            echo "ERROR: Potential leaked secrets detected in recent commit history!"
-            exit 1
-          else
-            echo "Git secret sanitization check passed."
-          fi
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:e2e
 
   build:
-    name: Production Bundle Build
-    needs: [lint, typecheck, test, prisma-validate, security-check]
+    name: Production build
+    needs: [quality, scan, audit]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client
-        run: npm run prisma:generate
-
-      - name: Compile Production App & Nitro SSR
-        run: npm run build
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
         env:
           NODE_ENV: production
-
-      - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: production-output
-          path: |
-            .output/
-            dist/
-          retention-days: 7
-
-  docker-validate:
-    name: Docker Container Validation
-    needs: [build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Docker Container
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./Dockerfile
-          push: false
-          tags: ncc-crm-app:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max

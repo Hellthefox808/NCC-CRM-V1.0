@@ -1,57 +1,50 @@
-name: Scheduled Security Audit & Dependency Hygiene
-
+name: Scheduled Security Audit
 on:
   schedule:
-    # Run every Sunday at midnight UTC
-    - cron: "0 0 * * 0"
+    - cron: "0 0 * * 1" # Mondays 00:00 UTC
   workflow_dispatch:
-
 permissions:
   contents: read
-
-env:
-  NODE_VERSION: "22.x"
-
 jobs:
-  audit-dependencies:
-    name: NPM Dependency Vulnerability Scan
+  audit:
+    name: Dependency audit and PII/secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Run NPM Security Audit
-        run: |
-          echo "Auditing package dependencies for critical and high severity advisories..."
-          npm audit --audit-level=critical || exit 1
-          echo "Critical security audit passed."
-
-  secret-detection:
-    name: Git History Secret Leakage Detection
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source with Full History
-        uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
-
-      - name: Inspect Git Commit Diff for Private Credentials
+          node-version: "22"
+          cache: npm
+      - name: Audit production dependencies (high and above)
+        id: audit
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+      - name: PII and secret scan
+        id: scan
+        continue-on-error: true
+        run: npm run scan:pii
+      - name: Open or update tracking issue on failure
+        if: steps.audit.outcome == 'failure' || steps.scan.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          echo "Scanning recent commits for leaked credentials, RSA keys, and API tokens..."
-          # Pattern search for dangerous secret patterns across non-workflow files and excluding known mock documentation keys
-          SUSPECTS=$(git log -n 50 --patch -- . ":(exclude).github/workflows/*" | grep -E "(BEGIN (RSA |OPENSSH )?PRIVATE KEY|AWS_SECRET_ACCESS_KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})" | grep -v "AKIAIOSFODNN7EXAMPLE" || true)
-          if [ -n "$SUSPECTS" ]; then
-            echo "::error::Potential credential leak detected in commit history!"
-            exit 1
+          title="Security audit failure: dependency or PII/secret scan"
+          body="The scheduled security audit failed. Run: $RUN_URL
+
+          Remediation: run \`npm audit --omit=dev --audit-level=high\` and \`npm run scan:pii\` locally, fix or explicitly accept each finding, then close this issue. Scanner output contains file:line only, never secret values."
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
           else
-            echo "Zero credentials detected in recent git commits."
+            gh issue create --title "$title" --body "$body"
           fi
+      - name: Fail the run if either check failed
+        if: steps.audit.outcome == 'failure' || steps.scan.outcome == 'failure'
+        run: exit 1

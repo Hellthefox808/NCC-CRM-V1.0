@@ -1,5 +1,11 @@
 # Security Baseline & Audit Matrix (OWASP ASVS 5.0 Baseline)
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Document Standard**: OWASP Application Security Verification Standard (ASVS) 5.0 Level 2  
 **Last Baseline Audit**: August 11, 2026  
 **Status**: Remediation Completed for Phase 00 Baseline
