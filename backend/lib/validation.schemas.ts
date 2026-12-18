@@ -71,7 +71,11 @@ const otpCodeSchema = z
   .transform((val) => val.trim());
 
 /** IP address validation for audit logging */
-const ipAddressSchema = z.string().ip("Invalid IP address").or(z.literal("unknown"));
+const ipAddressSchema = z.union([
+  z.ipv4("Invalid IP address"),
+  z.ipv6("Invalid IP address"),
+  z.literal("unknown"),
+]);
 
 // ── Authentication Schemas ──────────────────────────────────────────
 
@@ -81,7 +85,7 @@ const baseLoginObject = z.object({
   // rejected, it can never grant a role (P0 / C1).
   userType: z
     .enum(["cadet", "admin"], {
-      errorMap: () => ({ message: "User type must be 'cadet' or 'admin'" }),
+      error: "User type must be 'cadet' or 'admin'",
     })
     .optional(),
   username: z.string().optional(),
@@ -172,7 +176,7 @@ export const otpVerifySchema = z
 
 /** Onboarding batch step update validation */
 export const onboardingBatchSchema = z.object({
-  steps: z.record(
+  steps: z.partialRecord(
     z.enum([
       "profile_completed",
       "contact_verified",
@@ -309,7 +313,7 @@ export const auditEventSchema = z.object({
   ]),
   target: z.string().min(1, "Target is required").max(100, "Target too long"),
   ip: ipAddressSchema.optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 // ── File Upload Schemas ─────────────────────────────────────────────
@@ -323,7 +327,7 @@ export const fileUploadSchema = z.object({
     .max(255, "Filename too long")
     .regex(/^[^<>:"/\\|?*]+\.(jpg|jpeg|png|webp)$/i, "Invalid filename or extension"),
   content_type: z.enum(["image/jpeg", "image/png", "image/webp"], {
-    errorMap: () => ({ message: "Only JPEG, PNG, and WebP images are allowed" }),
+    error: "Only JPEG, PNG, and WebP images are allowed",
   }),
   file_size_bytes: z
     .number()
@@ -476,7 +480,7 @@ export const messageBodySchema = z
     type: boundedString(50).optional(),
     recipientId: boundedString(128).optional(),
     recipientName: boundedString(200).optional(),
-    attachments: z.array(z.record(z.unknown())).max(10).optional(),
+    attachments: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
   })
   .passthrough();
 
@@ -517,7 +521,7 @@ export const anoDecisionSchema = z
 
 /** Fallback bound for mutating routes without a dedicated schema. */
 export const boundedJsonObjectSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((obj) => Object.keys(obj).length <= 100, "Too many fields");
 
 // ── Export all schemas for use across the application ───────────────
