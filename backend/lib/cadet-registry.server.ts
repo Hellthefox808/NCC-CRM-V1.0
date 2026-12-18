@@ -5,29 +5,39 @@
  * reachable only through the privileged server client behind an admin session.
  */
 import roster from "../../src/data/cadetRoster.json" with { type: "json" };
-import { getAdmin, sanitizePostgrestQuery } from "./ncc-db.ts";
+import { getAdmin } from "./ncc-db.ts";
+import {
+  hashSessionToken,
+  isOfficerRole,
+  postgrestOrClause,
+  sessionCacheKey,
+  sessionTokenFromRequest,
+} from "./auth-session.server.ts";
 
 export interface AdminGate {
   ok: boolean;
   status: number;
   error?: string;
   officerName?: string;
+  /** Real actor identity for audit logs (session email / enrollment id). */
+  actorId?: string;
+  /** Session role as issued ('cadet' | 'officer' | 'admin'; legacy 'admin'). */
+  role?: string;
 }
 
+/**
+ * Cookie-only session token extraction. Authorization bearer tokens and
+ * identity headers are not accepted for portal sessions (P0 hardening).
+ * Name kept for existing callers.
+ */
 export function bearer(request: Request): string | null {
-  const header = request.headers.get("authorization") || "";
-  if (header.toLowerCase().startsWith("bearer ")) {
-    return header.slice(7).trim();
-  }
-  const cookieHeader = request.headers.get("cookie") || "";
-  const match = cookieHeader.match(/(?:^|;\s*)ncc_session=([^;]+)/);
-  return match ? match[1] : null;
+  return sessionTokenFromRequest(request);
 }
 
 /** Invalidates cached session state across memory and Redis. */
 export async function invalidateSessionCache(token: string): Promise<void> {
   const { invalidateCache } = await import("./cache.server.ts");
-  await invalidateCache(`ncc:session:${token}`);
+  await invalidateCache(sessionCacheKey(token));
 }
 
 /** Validates the portal session token and requires the officer (admin) role. */
@@ -36,9 +46,14 @@ export async function requireOfficer(request: Request): Promise<AdminGate> {
   if (!token) return { ok: false, status: 401, error: "Officer sign-in required." };
 
   const { getOrSetCache } = await import("./cache.server.ts");
-  const session = await getOrSetCache(`ncc:session:${token}`, 300, async () => {
+  const session = await getOrSetCache(sessionCacheKey(token), 300, async () => {
     const admin = await getAdmin();
-    const { data } = await admin.from("app_sessions").select("*").eq("token", token).maybeSingle();
+    // Only SHA-256(token) is stored (in the `token` column); look up by hash.
+    const { data } = await admin
+      .from("app_sessions")
+      .select("*")
+      .eq("token", hashSessionToken(token))
+      .maybeSingle();
     return data ?? null;
   });
 
@@ -46,10 +61,19 @@ export async function requireOfficer(request: Request): Promise<AdminGate> {
   if (Date.now() > new Date(session.expires_at).getTime()) {
     return { ok: false, status: 401, error: "Session expired." };
   }
-  if (session.role !== "admin") {
+  if (!isOfficerRole(session.role)) {
     return { ok: false, status: 403, error: "Officer privileges required." };
   }
-  return { ok: true, status: 200, officerName: session.display_name || "Officer" };
+  return {
+    ok: true,
+    status: 200,
+    officerName: session.display_name || "Officer",
+    actorId:
+      (session as unknown as Record<string, string | null>).email ||
+      session.display_name ||
+      "officer",
+    role: session.role,
+  };
 }
 
 const MASK_KEEP = 4;
@@ -61,8 +85,13 @@ function maskTail(value: string | null | undefined) {
   return `${"•".repeat(Math.min(8, digits.length - MASK_KEEP))}${digits.slice(-MASK_KEEP)}`;
 }
 
-/** DB row -> API shape. Sensitive identifiers are masked by default. */
-export function mapCadet(row: Record<string, unknown>, revealSensitive = false) {
+/**
+ * DB row -> API shape. Aadhaar and bank account are ALWAYS masked to last-4;
+ * the legacy revealSensitive flag is accepted for call-site compatibility but
+ * ignored — there is no API path that returns full values.
+ */
+export function mapCadet(row: Record<string, unknown>, _revealSensitive = false) {
+  void _revealSensitive;
   const r = row as Record<string, string | number | boolean | null | undefined>;
   const address = [r.house_no, r.building, r.area, r.city, r.state, r.pin_code]
     .filter(Boolean)
@@ -111,12 +140,8 @@ export function mapCadet(row: Record<string, unknown>, revealSensitive = false) 
     section: r.section,
     ifscCode: r.ifsc_code,
     accountHolderName: r.account_holder_name,
-    bankAccountNumber: revealSensitive
-      ? r.bank_account_number
-      : maskTail(r.bank_account_number as string | null | undefined),
-    aadhaarNumber: revealSensitive
-      ? r.aadhaar_number
-      : maskTail(r.aadhaar_number as string | null | undefined),
+    bankAccountNumber: maskTail(r.bank_account_number as string | null | undefined),
+    aadhaarNumber: maskTail(r.aadhaar_number as string | null | undefined),
     stipendReceived: r.stipend_received,
     performance: r.performance,
     behaviour: r.behaviour,
@@ -127,15 +152,66 @@ export function mapCadet(row: Record<string, unknown>, revealSensitive = false) 
 
 export type RosterRecord = Record<string, string | null>;
 
-/** The official roster shipped with the portal (Batch-I and Batch-II nominal rolls). */
+type RawRosterRecord = Record<string, unknown> & { _synthetic?: boolean };
+
+/**
+ * The tracked roster file is a SYNTHETIC fixture only (see
+ * docs/PII_PURGE_RUNBOOK.md). Real cadet records live in the database and are
+ * loaded through a private channel — never committed. Returns [] for an
+ * empty/malformed fixture so callers degrade to an honest empty state.
+ * The `_synthetic` marker is stripped before any DB use.
+ */
 export function rosterRecords(): RosterRecord[] {
-  return roster as RosterRecord[];
+  if (!Array.isArray(roster)) return [];
+  return (roster as RawRosterRecord[])
+    .filter((record) => record && typeof record === "object")
+    .map((record) => {
+      const { _synthetic, ...rest } = record;
+      void _synthetic;
+      return rest as RosterRecord;
+    });
 }
 
-/** Upserts the shipped nominal roll into the cadets register. Idempotent. */
+/** True only when every fixture record carries the synthetic marker. */
+export function rosterIsSynthetic(): boolean {
+  return (
+    Array.isArray(roster) &&
+    (roster as RawRosterRecord[]).every((record) => record?._synthetic === true)
+  );
+}
+
+/**
+ * Register of record: always the database. The synthetic fixture is never
+ * served as if it were the unit register; an empty DB yields an empty list.
+ */
+export async function listCadetRegister(limit = 500) {
+  const admin = await getAdmin();
+  const { data, error } = await admin
+    .from("cadets")
+    .select("*")
+    .order("full_name", { ascending: true })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map((row) => mapCadet(row as Record<string, unknown>));
+}
+
+/**
+ * Upserts the synthetic fixture into the cadets register (dev/demo seeding).
+ * Refuses to sync anything not marked synthetic, so a real roster can never
+ * be pushed into the DB from the repo. Idempotent.
+ */
 export async function syncRoster() {
+  if (!rosterIsSynthetic()) {
+    throw new Error(
+      "Refusing to sync a non-synthetic roster from the repository. Load real records directly into the database via a private channel.",
+    );
+  }
   const admin = await getAdmin();
   const records = rosterRecords();
+  if (records.length === 0) {
+    const { count } = await admin.from("cadets").select("id", { count: "exact", head: true });
+    return { synced: 0, total: count ?? 0 };
+  }
   const db = admin as unknown as {
     from: (table: string) => {
       upsert: (data: unknown, opts: { onConflict: string }) => Promise<{ error: Error | null }>;
@@ -154,21 +230,22 @@ export async function syncRoster() {
 export async function findCadetByIdentifier(identifier: string) {
   const raw = identifier.trim();
   if (!raw) return null;
-  const value = sanitizePostgrestQuery(raw);
-  if (!value) return null;
+
+  const clauses = [
+    postgrestOrClause("sbu_id", "ilike", raw),
+    postgrestOrClause("enrollment_id", "ilike", raw),
+    postgrestOrClause("email", "ilike", raw),
+  ];
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length >= 7) {
+    clauses.push(postgrestOrClause("mobile", "ilike", digits, { suffixWildcard: true }));
+  }
 
   const admin = await getAdmin();
   const { data } = await admin
     .from("cadets")
     .select("*")
-    .or(
-      [
-        `sbu_id.ilike.${value}`,
-        `enrollment_id.ilike.${value}`,
-        `email.ilike.${value}`,
-        `mobile.ilike.%${value.replace(/\D/g, "")}`,
-      ].join(","),
-    )
+    .or(clauses.join(","))
     .limit(1)
     .maybeSingle();
   return data ?? null;
@@ -189,9 +266,14 @@ export async function requireCadetSession(request: Request): Promise<CadetGate> 
   if (!token) return { ok: false, status: 401, error: "Cadet sign-in required." };
 
   const { getOrSetCache } = await import("./cache.server.ts");
-  const session = await getOrSetCache(`ncc:session:${token}`, 300, async () => {
+  const session = await getOrSetCache(sessionCacheKey(token), 300, async () => {
     const admin = await getAdmin();
-    const { data } = await admin.from("app_sessions").select("*").eq("token", token).maybeSingle();
+    // Only SHA-256(token) is stored (in the `token` column); look up by hash.
+    const { data } = await admin
+      .from("app_sessions")
+      .select("*")
+      .eq("token", hashSessionToken(token))
+      .maybeSingle();
     return data ?? null;
   });
 
@@ -205,6 +287,9 @@ export async function requireCadetSession(request: Request): Promise<CadetGate> 
     ok: true,
     status: 200,
     role: session.role,
+    officerName: session.display_name || undefined,
+    actorId:
+      cadetEnrollmentId || (session as unknown as Record<string, string | null>).email || undefined,
     enrollmentId: cadetEnrollmentId,
     cadetId: cadetEnrollmentId,
     session: {

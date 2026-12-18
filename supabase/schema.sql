@@ -3,6 +3,9 @@
 -- Project: qsrmzajadmmgqhfbxdwu
 -- Generated on: 2026-08-21T17:49:20.089Z
 -- Safe for repeated executions with IF NOT EXISTS guards
+-- SOURCE OF TRUTH: supabase/migrations/* (filename order). This file is a
+-- fresh-install snapshot only; if the two disagree, migrations win.
+-- Seeds below are SYNTHETIC fixtures only — never commit real cadet data.
 -- ========================================================
 
 -- >>> MIGRATION: 20260807173331_2255f582-0bbb-4b6f-8ef0-295e59bfe3e3.sql <<<
@@ -105,12 +108,12 @@ FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 INSERT INTO public.cadet_enrollments
   (id, enrollment_no, application_date, full_name, gender, dob, aadhaar_number, mobile, email, blood_group, identification_mark, status, officer_remarks, selection_rank, sbu_course, sbu_department, sbu_roll_no, sbu_year, sbu_semester, marks_percentage_10th, marks_percentage_12th, height_cm, weight_kg, run_1600m_time, pushups_count, has_junior_certificate, junior_certificate_no, sports_level, sports_details, present_address, permanent_address, pin_code, bank_name, account_number, ifsc_code, guardian_name, guardian_relation, guardian_mobile)
 VALUES
-  ('19JHR-SBU-2026-101', 'JH/26/SD/104512', '2026-01-12', 'Aditya Kumar Singh', 'SD', '2006-04-18', '482913776541', '9871203451', 'aditya.singh@sbu.ac.in', 'B+', 'Mole on left cheek', 'Enrolled', 'Enrolled in 19 JHR BN. Excellent drill aptitude.', 1, 'B.Tech Computer Science', 'School of Engineering', 'SBU/CSE/2026/014', '2nd Year', '3rd Sem', 88.4, 91.2, 174, 66, '5:42', 42, true, 'JD/A/2021/8841', 'District', 'District level football, Ranchi', 'Hostel Block C, SBU Campus, Ranchi', 'Village Barkakana, Ramgarh, Jharkhand', '834010', 'State Bank of India', '38812004551', 'SBIN0007321', 'Rajesh Kumar Singh', 'Father', '9431102233'),
-  ('19JHR-SBU-2026-102', 'JH/26/SW/104513', '2026-01-14', 'Priya Kumari Mahto', 'SW', '2006-09-02', '551204889112', '9955612340', 'priya.mahto@sbu.ac.in', 'O+', 'Scar on right elbow', 'Selected', 'Cleared physical and medical boards. Awaiting regimental allotment.', 2, 'BBA', 'School of Management', 'SBU/BBA/2026/041', '1st Year', '2nd Sem', 91.0, 89.6, 162, 54, '6:58', 24, false, NULL, 'State', 'State level athletics, 400m', 'Girls Hostel A, SBU Campus, Ranchi', 'Hehal, Ranchi, Jharkhand', '834005', 'Bank of India', '47120099812', 'BKID0004712', 'Sunita Devi Mahto', 'Mother', '9430567781'),
-  ('19JHR-SBU-2026-103', NULL, '2026-01-19', 'Mohd Sameer Ansari', 'SD', '2005-12-11', '661903442718', '8987231145', 'sameer.ansari@sbu.ac.in', 'A+', 'Birthmark on neck', 'Medical Cleared', 'Medical board cleared. Selection list pending officer review.', NULL, 'B.Sc Agriculture', 'School of Agriculture', 'SBU/AGR/2026/077', '2nd Year', '4th Sem', 79.2, 82.4, 171, 63, '6:05', 35, false, NULL, 'College', 'Inter-college kabaddi', 'Doranda, Ranchi, Jharkhand', 'Doranda, Ranchi, Jharkhand', '834002', 'Punjab National Bank', '55120078441', 'PUNB0551200', 'Iqbal Ansari', 'Father', '9835221190'),
-  ('19JHR-SBU-2026-104', NULL, '2026-01-22', 'Ankit Oraon', 'SD', '2007-02-27', '712045667290', '7712340098', 'ankit.oraon@sbu.ac.in', 'AB+', 'NIL', 'Physical Scheduled', 'Physical efficiency test scheduled at SBU parade ground.', NULL, 'B.Tech Mechanical', 'School of Engineering', 'SBU/ME/2026/108', '1st Year', '1st Sem', 74.8, 77.1, 168, 58, '6:30', 28, false, NULL, 'None', NULL, 'Kanke Road, Ranchi, Jharkhand', 'Gumla, Jharkhand', '835207', 'Canara Bank', '61220044190', 'CNRB0006122', 'Budhwa Oraon', 'Father', '9612337740'),
-  ('19JHR-SBU-2026-105', NULL, '2026-01-25', 'Shreya Gupta', 'SW', '2006-07-08', '803312998145', '9304451122', 'shreya.gupta@sbu.ac.in', 'B-', 'Mole on forehead', 'Submitted', 'Online application submitted successfully.', NULL, 'B.Com Honours', 'School of Commerce', 'SBU/COM/2026/135', '1st Year', '2nd Sem', 85.6, 88.0, 159, 51, '7:15', 18, true, 'JD/A/2022/1157', 'College', 'College badminton team', 'Ashok Nagar, Ranchi, Jharkhand', 'Ashok Nagar, Ranchi, Jharkhand', '834002', 'HDFC Bank', '50100377211', 'HDFC0000412', 'Manoj Kumar Gupta', 'Father', '9431778812'),
-  ('19JHR-SBU-2026-106', NULL, '2026-01-28', 'Rahul Bhengra', 'SD', '2005-05-30', '904471223390', '8340012789', 'rahul.bhengra@sbu.ac.in', 'O-', 'Cut mark on left knee', 'Rejected', 'Did not meet minimum height standard for Senior Division.', NULL, 'BCA', 'School of Computer Applications', 'SBU/BCA/2026/090', '2nd Year', '3rd Sem', 68.4, 71.2, 158, 55, '7:48', 12, false, NULL, 'None', NULL, 'Khunti, Jharkhand', 'Khunti, Jharkhand', '835210', 'Union Bank of India', '39120066712', 'UBIN0539121', 'Somra Bhengra', 'Father', '9771120044')
+  ('SYNTH-APP-0001', 'SYNTH-ENR-0001', '2026-01-01', 'Synthetic Cadet One (Fixture)', 'SD', '2000-01-01', 'XXXX-XXXX-0001', '0000000001', 'synthetic.cadet1@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0001', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000001', 'Example Bank', 'XXXXXX0001', 'XXXX0000001', 'Synthetic Guardian One', 'Guardian', '0000000001'),
+  ('SYNTH-APP-0002', 'SYNTH-ENR-0002', '2026-01-01', 'Synthetic Cadet Two (Fixture)', 'SW', '2000-01-02', 'XXXX-XXXX-0002', '0000000002', 'synthetic.cadet2@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0002', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000002', 'Example Bank', 'XXXXXX0002', 'XXXX0000002', 'Synthetic Guardian Two', 'Guardian', '0000000002'),
+  ('SYNTH-APP-0003', 'SYNTH-ENR-0003', '2026-01-01', 'Synthetic Cadet Three (Fixture)', 'SD', '2000-01-03', 'XXXX-XXXX-0003', '0000000003', 'synthetic.cadet3@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0003', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000003', 'Example Bank', 'XXXXXX0003', 'XXXX0000003', 'Synthetic Guardian Three', 'Guardian', '0000000003'),
+  ('SYNTH-APP-0004', 'SYNTH-ENR-0004', '2026-01-01', 'Synthetic Cadet Four (Fixture)', 'SW', '2000-01-04', 'XXXX-XXXX-0004', '0000000004', 'synthetic.cadet4@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0004', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000004', 'Example Bank', 'XXXXXX0004', 'XXXX0000004', 'Synthetic Guardian Four', 'Guardian', '0000000004'),
+  ('SYNTH-APP-0005', 'SYNTH-ENR-0005', '2026-01-01', 'Synthetic Cadet Five (Fixture)', 'SD', '2000-01-05', 'XXXX-XXXX-0005', '0000000005', 'synthetic.cadet5@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0005', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000005', 'Example Bank', 'XXXXXX0005', 'XXXX0000005', 'Synthetic Guardian Five', 'Guardian', '0000000005'),
+  ('SYNTH-APP-0006', 'SYNTH-ENR-0006', '2026-01-01', 'Synthetic Cadet Six (Fixture)', 'SW', '2000-01-06', 'XXXX-XXXX-0006', '0000000006', 'synthetic.cadet6@example.invalid', 'O+', 'NIL', 'Submitted', 'Synthetic fixture record.', NULL, 'Example Course', 'Example Institute', 'SYNTH-SBU-0006', '1st Year', '1st Sem', 0, 0, 0, 0, '', 0, false, NULL, 'None', NULL, 'Example Address', 'Example Address', '000006', 'Example Bank', 'XXXXXX0006', 'XXXX0000006', 'Synthetic Guardian Six', 'Guardian', '0000000006')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.notifications (title, category, priority, body, action_type, action_label)
@@ -379,7 +382,7 @@ CREATE TABLE IF NOT EXISTS public.calendar_event_reminders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id uuid NOT NULL REFERENCES public.calendar_events(id) ON DELETE CASCADE,
   offset_minutes integer NOT NULL, -- e.g. 1440 (24h), 120 (2h), 30 (30m), 0 (start)
-  channel text NOT NULL DEFAULT 'BOTH', -- 'EMAIL', 'SOCKET_IO', 'IN_APP', 'BOTH'
+  channel text NOT NULL DEFAULT 'BOTH', -- 'EMAIL', 'IN_APP', 'BOTH'
   recipient_scope text NOT NULL DEFAULT 'ALL_CADETS', -- 'ALL_CADETS', 'PI_STAFF', 'OFFICERS', 'SPECIFIC_USERS'
   status text NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'SENT', 'CANCELLED', 'FAILED'
   scheduled_for timestamptz NOT NULL,
@@ -405,7 +408,7 @@ CREATE TABLE IF NOT EXISTS public.notification_deliveries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   notification_id uuid NOT NULL REFERENCES public.notifications(id) ON DELETE CASCADE,
   recipient_id text NOT NULL,
-  channel text NOT NULL DEFAULT 'IN_APP', -- 'IN_APP', 'EMAIL', 'SOCKET_IO'
+  channel text NOT NULL DEFAULT 'IN_APP', -- 'IN_APP', 'EMAIL', 'BOTH'
   status text NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'DELIVERED', 'FAILED'
   attempt_count integer NOT NULL DEFAULT 0,
   sent_at timestamptz,
@@ -656,4 +659,153 @@ DO $$ BEGIN
   EXECUTE 'ALTER TABLE public.ids_actions ENABLE ROW LEVEL SECURITY';
 END $$;
 
+-- >>> MIGRATION: 20261218120000_elite_hardening.sql <<<
+-- 1. app_credentials.role ------------------------------------------------------
+-- Existing rows backfill to 'cadet' via the column default. Officers/admins
+-- must be promoted manually by an admin running SQL in the Supabase SQL
+-- editor (never by the app, never from client input). Template (fill in the
+-- identifier privately; do not commit real identifiers):
+--
+--   UPDATE public.app_credentials SET role = 'officer'
+--    WHERE identifier = '<officer-login-identifier>';
+--   -- or role = 'admin' for the unit administrator account.
+--
+-- After promoting, invalidate existing app_sessions for that identifier so a
+-- fresh session is issued with the new role.
+ALTER TABLE public.app_credentials
+  ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'cadet';
 
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'app_credentials_role_check'
+       AND conrelid = 'public.app_credentials'::regclass
+  ) THEN
+    ALTER TABLE public.app_credentials
+      ADD CONSTRAINT app_credentials_role_check
+      CHECK (role IN ('cadet', 'officer', 'admin'));
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_app_credentials_role
+  ON public.app_credentials (role);
+
+-- 2. leaves --------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.leaves (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cadet_enrollment_id text NOT NULL
+    REFERENCES public.cadets (enrollment_id) ON DELETE CASCADE,
+  cadet_name text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT 'General',
+  start_date date NOT NULL,
+  end_date date NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'Pending'
+    CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  officer_remarks text,
+  officer_name text,
+  decided_by text,
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT leaves_date_order CHECK (end_date >= start_date)
+);
+CREATE INDEX IF NOT EXISTS idx_leaves_cadet ON public.leaves (cadet_enrollment_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_leaves_status ON public.leaves (status);
+GRANT ALL ON public.leaves TO service_role;
+ALTER TABLE public.leaves ENABLE ROW LEVEL SECURITY;
+
+-- 3. discipline_records ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.discipline_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cadet_enrollment_id text NOT NULL
+    REFERENCES public.cadets (enrollment_id) ON DELETE CASCADE,
+  cadet_name text NOT NULL DEFAULT '',
+  type text NOT NULL DEFAULT 'Appreciation'
+    CHECK (type IN ('Appreciation', 'Reward', 'Warning', 'Punishment')),
+  title text NOT NULL,
+  record_date date NOT NULL DEFAULT CURRENT_DATE,
+  remarks text NOT NULL DEFAULT '',
+  officer_name text NOT NULL DEFAULT '',
+  recorded_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_discipline_cadet
+  ON public.discipline_records (cadet_enrollment_id, record_date DESC);
+GRANT ALL ON public.discipline_records TO service_role;
+ALTER TABLE public.discipline_records ENABLE ROW LEVEL SECURITY;
+
+-- 4. cadet_attendance (parade attendance) ---------------------------------------
+CREATE TABLE IF NOT EXISTS public.cadet_attendance (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cadet_enrollment_id text NOT NULL
+    REFERENCES public.cadets (enrollment_id) ON DELETE CASCADE,
+  attendance_date date NOT NULL,
+  session text NOT NULL DEFAULT 'parade',
+  status text NOT NULL CHECK (status IN ('present', 'absent', 'leave')),
+  remarks text NOT NULL DEFAULT '',
+  marked_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT cadet_attendance_unique_mark
+    UNIQUE (cadet_enrollment_id, attendance_date, session)
+);
+CREATE INDEX IF NOT EXISTS idx_cadet_attendance_cadet
+  ON public.cadet_attendance (cadet_enrollment_id, attendance_date DESC);
+CREATE INDEX IF NOT EXISTS idx_cadet_attendance_date
+  ON public.cadet_attendance (attendance_date, session);
+GRANT ALL ON public.cadet_attendance TO service_role;
+ALTER TABLE public.cadet_attendance ENABLE ROW LEVEL SECURITY;
+
+-- 5. notification_reads ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.notification_reads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id text NOT NULL,
+  notification_id uuid NOT NULL
+    REFERENCES public.notifications (id) ON DELETE CASCADE,
+  read_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT notification_reads_unique_pair UNIQUE (user_id, notification_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notification_reads_user
+  ON public.notification_reads (user_id, read_at DESC);
+GRANT ALL ON public.notification_reads TO service_role;
+ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
+
+-- 6. activity_photos: verified-upload metadata ----------------------------------
+-- Rows are inserted only after a successful storage upload (status
+-- 'verified'); 'pending'/'failed' exist for cleanup sweeps of any legacy or
+-- interrupted flow. photo_url holds the private storage object path, never a
+-- public/presigned URL.
+ALTER TABLE public.activity_photos
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'verified',
+  ADD COLUMN IF NOT EXISTS storage_bucket text,
+  ADD COLUMN IF NOT EXISTS object_key text,
+  ADD COLUMN IF NOT EXISTS content_type text,
+  ADD COLUMN IF NOT EXISTS size_bytes bigint,
+  ADD COLUMN IF NOT EXISTS uploaded_by_enrollment_id text;
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname = 'activity_photos_status_check'
+       AND conrelid = 'public.activity_photos'::regclass
+  ) THEN
+    ALTER TABLE public.activity_photos
+      ADD CONSTRAINT activity_photos_status_check
+      CHECK (status IN ('pending', 'verified', 'failed'));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_activity_photos_status
+  ON public.activity_photos (status, created_at DESC);
+
+-- 7. audit_logs: real actor role -------------------------------------------------
+ALTER TABLE public.audit_logs
+  ADD COLUMN IF NOT EXISTS actor_role text;
+
+-- 8. Aadhaar minimisation (documentation-level; see docs/PII_PURGE_RUNBOOK.md) ---
+COMMENT ON COLUMN public.cadets.aadhaar_number IS
+  'Store last-4 only (e.g. XXXX-XXXX-1234) unless a documented, explicit basis for full storage exists. API responses always mask to last-4.';
+COMMENT ON COLUMN public.cadet_enrollments.aadhaar_number IS
+  'Store last-4 only unless a documented, explicit basis for full storage exists. API responses always mask to last-4.';
+COMMENT ON COLUMN public.cadets.bank_account_number IS
+  'Sensitive. API responses always mask to last-4.';

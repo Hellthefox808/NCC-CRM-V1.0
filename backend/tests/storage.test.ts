@@ -12,11 +12,7 @@ import {
   validateMagicBytes,
   ALLOWED_MIME_TYPES,
 } from "../services/storage/storage.tokens.ts";
-import {
-  createUploadIntent,
-  verifyAndCommitUpload,
-  createDownloadGrant,
-} from "../services/storage/storage.service.ts";
+import { createUploadIntent } from "../services/storage/storage.service.ts";
 
 describe("Bucket Tokenisation & Storage Capability Unit Tests", () => {
   it("generateStorageToken() generates 256-bit secure tokens and valid SHA-256 hashes", () => {
@@ -77,26 +73,20 @@ describe("Bucket Tokenisation & Storage Capability Unit Tests", () => {
     );
   });
 
-  it("createUploadIntent() enforces file size ceilings and server-side opaque object keys", async () => {
-    const result = await createUploadIntent({
-      userId: "cadet_usr_123",
-      userRole: "CADET",
-      resourceType: "CADET_PHOTO",
-      resourceId: "app_789",
-      mimeType: "image/jpeg",
-      sizeBytes: 1024 * 1024, // 1MB
-    });
-
-    assert.ok(result.opaqueIntentId.startsWith("int_"), "Intent ID must be opaque");
-    assert.ok(result.uploadToken.startsWith("stok_up_"), "Token must be prefix-scoped");
-    assert.equal(result.bucket, "cadet-identity", "Resource type must route to correct bucket");
-    assert.ok(
-      result.objectKey.includes("cadets/"),
-      "Object key must follow server-side path structure",
-    );
-    assert.ok(
-      !result.objectKey.includes("cadet_usr_123"),
-      "Object key must use opaque hashed user directory",
+  it("createUploadIntent() does not fake success when storage is unconfigured", async () => {
+    // No Supabase storage DB in the test environment: a valid-shaped
+    // request must fail honestly instead of returning a mock intent.
+    await assert.rejects(
+      () =>
+        createUploadIntent({
+          userId: "cadet_usr_123",
+          userRole: "CADET",
+          resourceType: "CADET_PHOTO",
+          resourceId: "app_789",
+          mimeType: "image/jpeg",
+          sizeBytes: 1024 * 1024,
+        }),
+      /Storage is not configured or unavailable|Failed to persist storage upload intent/,
     );
   });
 

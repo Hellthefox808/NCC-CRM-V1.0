@@ -1,5 +1,11 @@
 # NCC CRM — Elite Production OTP & Authentication Architecture
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Version**: 2.0  
 **Status**: Authoritative Technical Architecture & Implementation Blueprint  
 **Scope**: OTP generation, recovery, verification, activation, MFA, privileged step-up authentication, delivery, infrastructure, observability, testing, and operational security.  

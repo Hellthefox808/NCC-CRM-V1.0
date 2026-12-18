@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] — elite-hardening
+
+### Changed
+- Platform/CI/docs hardening: single npm toolchain (`packageManager`,
+  Node >= 22.12 engines), duplicate `nodemailer` resolved to `^10`, and
+  unused Prisma/MongoDB/Socket.IO dependencies removed; stale Bun files,
+  `netlify.toml`, `prototype/`, `.agents/`, `placeholder.txt`, `workflows/`
+  stubs, and `prisma/` deleted.
+- `vercel.json` is SSR-correct (`NITRO_PRESET=vercel`, no SPA rewrite);
+  Dockerfile/compose have no fallback secrets or hardcoded Supabase values
+  and healthcheck `/api/v1/health`.
+- CI now gates on lint/typecheck/unit tests, PII/secret scan
+  (`scripts/scan-pii.mjs`), `npm audit --omit=dev --audit-level=high`, and
+  e2e tests; the scheduled security audit opens/updates a tracking issue on
+  failure; the former deploy workflow is build verification only (Vercel
+  deploys); Dependabot added (weekly, grouped).
+- README/SECURITY/CI_CD rewritten to match the actual stack (no realtime
+  claim, `SameSite=Strict` sessions, license pending); superseded design
+  docs carry a status banner.
+
+---
+
 ## [1.0.0] - 2026-10-23
 
 ### Added

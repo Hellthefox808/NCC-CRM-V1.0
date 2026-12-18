@@ -19,7 +19,8 @@ export const Route = createFileRoute("/api/v1/messages/contacts")({
             data: { contacts, count: contacts.length },
           });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to load contacts";
+          console.error("[api] request failed", err);
+          const msg = "Failed to load contacts";
           return json({ success: false, error: msg }, 500);
         }
       },

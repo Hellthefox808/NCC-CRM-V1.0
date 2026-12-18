@@ -1,5 +1,11 @@
 # NCC Platform — Automated Test Suite & Quality Matrix
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 This document tracks all unit, integration, security, and build verification tests in the 19 Jharkhand Battalion NCC Portal codebase.
 
 ---

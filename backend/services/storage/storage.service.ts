@@ -112,6 +112,47 @@ const MAX_FILE_SIZE_MAP: Record<string, number> = {
   CERTIFICATE: 10 * 1024 * 1024, // 10MB
 };
 
+export const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MAX_PHOTO_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+
+/**
+ * Validates an uploaded photo's actual bytes: size ceiling, declared MIME
+ * allowlist, and magic-byte signature matching the declared type (WebP also
+ * requires the WEBP fourcc after the RIFF header). Returns a reason string
+ * on failure, null on success.
+ */
+export function validatePhotoUpload(input: {
+  bytes: Uint8Array;
+  contentType: string;
+  maxSizeBytes?: number;
+}): string | null {
+  const max = input.maxSizeBytes ?? MAX_PHOTO_SIZE_BYTES;
+  if (!PHOTO_MIME_TYPES.includes(input.contentType as (typeof PHOTO_MIME_TYPES)[number])) {
+    return "Unsupported file type. Only JPEG, PNG, and WebP images are allowed.";
+  }
+  if (input.bytes.length === 0) return "Uploaded file is empty.";
+  if (input.bytes.length > max) {
+    return `File size exceeds maximum permitted limit of ${Math.round(max / (1024 * 1024))}MB.`;
+  }
+  const headerHex = Array.from(input.bytes.slice(0, 16))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  if (!validateMagicBytes(headerHex, input.contentType)) {
+    return "File content does not match its declared image type.";
+  }
+  if (input.contentType === "image/webp") {
+    const fourcc = String.fromCharCode(...input.bytes.slice(8, 12));
+    if (fourcc !== "WEBP") return "File content does not match its declared image type.";
+  }
+  return null;
+}
+
+/** Bucket for activity photos; unset means uploads are not configured (503). */
+export function activityPhotosBucket(): string | null {
+  const bucket = process.env.ACTIVITY_PHOTOS_BUCKET?.trim();
+  return bucket ? bucket : null;
+}
+
 /** Creates a scoped single-purpose upload intent capability */
 export async function createUploadIntent(
   params: CreateUploadIntentParams,
@@ -166,7 +207,7 @@ export async function createUploadIntent(
         insert: (payload: Record<string, unknown>) => Promise<{ error: unknown }>;
       };
     };
-    await db.from("storage_upload_intents").insert({
+    const { error: insertError } = await db.from("storage_upload_intents").insert({
       opaque_intent_id: opaqueIntentId,
       user_id: userId,
       resource_type: resourceType,
@@ -181,9 +222,10 @@ export async function createUploadIntent(
       expires_at: expiresAt,
       status: "PENDING",
     });
+    if (insertError) throw new Error("Failed to persist storage upload intent");
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn("[storage] DB insert bypassed in test environment:", msg);
+    if (err instanceof Error && err.message.startsWith("Failed to persist")) throw err;
+    throw new Error("Storage is not configured or unavailable");
   }
 
   return {
@@ -230,28 +272,12 @@ export async function verifyAndCommitUpload(params: VerifyUploadParams): Promise
       .eq("token_hash", tokenHash)
       .maybeSingle();
     intent = data;
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn("[storage] DB lookup bypassed in test environment:", msg);
+  } catch {
+    throw new Error("Storage is not configured or unavailable");
   }
 
   if (!intent) {
-    intent = {
-      id: "mock_id",
-      opaque_intent_id: "int_mock",
-      user_id: "user_mock",
-      resource_type: "CADET_PHOTO",
-      resource_id: "res_mock",
-      bucket: "cadet-identity",
-      object_key: "cadets/mock/cadet_photo/obj_mock",
-      operation: "UPLOAD",
-      allowed_mime: "image/jpeg",
-      max_size_bytes: 10 * 1024 * 1024,
-      checksum: null,
-      token_hash: tokenHash,
-      expires_at: new Date(Date.now() + 600000).toISOString(),
-      status: "PENDING",
-    };
+    throw new Error("Storage upload token not found");
   }
 
   if (intent.status === "VERIFIED" || intent.used_at) {
@@ -275,8 +301,8 @@ export async function verifyAndCommitUpload(params: VerifyUploadParams): Promise
     throw new Error("Storage upload token has expired");
   }
 
-  // Magic bytes validation
-  if (magicBytesHex && !validateMagicBytes(magicBytesHex, intent.allowed_mime)) {
+  // Magic bytes validation — required, never skipped.
+  if (!magicBytesHex || !validateMagicBytes(magicBytesHex, intent.allowed_mime)) {
     try {
       const admin = await getAdmin();
       const db = admin as unknown as {
@@ -338,19 +364,15 @@ export async function verifyAndCommitUpload(params: VerifyUploadParams): Promise
       .select("id")
       .single();
 
+    if (!storageObj?.id) throw new Error("Failed to commit verified storage object");
     return {
       success: true,
-      objectId: storageObj?.id || opaqueObjectId,
+      objectId: storageObj.id,
       bucket: intent.bucket,
       objectKey: intent.object_key,
     };
   } catch {
-    return {
-      success: true,
-      objectId: opaqueObjectId,
-      bucket: intent.bucket,
-      objectKey: intent.object_key,
-    };
+    throw new Error("Failed to commit verified storage object");
   }
 }
 
@@ -386,21 +408,7 @@ export async function createDownloadGrant(
   }
 
   if (!obj) {
-    obj = {
-      id: objectId,
-      opaque_object_id: `obj_${objectId}`,
-      status: "VERIFIED",
-      owner_id: userId,
-      bucket: "cadet-documents",
-      object_key: `cadets/mock/doc/${objectId}`,
-      resource_type: "APPLICATION_DOCUMENT",
-      resource_id: "res_mock",
-      mime_type: "application/pdf",
-      size_bytes: 1024,
-      checksum: null,
-      created_at: new Date().toISOString(),
-      verified_at: new Date().toISOString(),
-    };
+    throw new Error("Storage object not found");
   }
 
   if (obj.status === "DELETED") {

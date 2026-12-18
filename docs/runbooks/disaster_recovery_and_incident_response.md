@@ -1,5 +1,11 @@
 # Runbook: Disaster Recovery & Incident Response
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Platform:** 19 Jharkhand Battalion NCC Command Centre  
 **SRE Classification:** Mission-Critical Cadre & Enrollment Infrastructure  
 **Objectives:** RTO < 15 minutes | RPO < 1 hour  

@@ -255,64 +255,84 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
   // ID Card Modal
   const [showIdCardModal, setShowIdCardModal] = useState<boolean>(false);
 
-  // Attendance Data
-  const attendanceSummary = {
-    totalParades: 32,
-    attended: 28,
-    absent: 2,
-    late: 1,
-    leave: 1,
-    percentage: 87.5,
-    drillPercent: 90,
-    classPercent: 85,
-    paradePercent: 87.5,
-    campPercent: 100,
-  };
+  // Attendance data — real marks from /api/v1/attendance only. Until an
+  // officer marks parades (or if the request fails) this stays an honest
+  // empty state; no sample figures are shown as if they were the record.
+  const [attendanceSummary, setAttendanceSummary] = useState({
+    totalParades: 0,
+    attended: 0,
+    absent: 0,
+    late: 0,
+    leave: 0,
+    percentage: 0,
+    drillPercent: 0,
+    classPercent: 0,
+    paradePercent: 0,
+    campPercent: 0,
+  });
+  const [attendanceLog, setAttendanceLog] = useState<
+    Array<{ date: string; topic: string; instructor: string; status: string; remarks: string }>
+  >([]);
 
-  const attendanceLog = [
-    {
-      date: "2026-08-02",
-      topic: "Squad Drill & Salute on March",
-      instructor: "Subedar Major B.S. Gurung",
-      status: "Present",
-      remarks: "Turnout A1 Excellent",
-    },
-    {
-      date: "2026-07-28",
-      topic: "0.22 Rifle Stripping & Safety Rules",
-      instructor: "Havildar Rajveer Singh",
-      status: "Present",
-      remarks: "Good speed in assembly",
-    },
-    {
-      date: "2026-07-25",
-      topic: "Map Reading: Prismatic Compass",
-      instructor: "Capt. Dr. Animesh Roy (ANO)",
-      status: "Present",
-      remarks: "Target grid identified",
-    },
-    {
-      date: "2026-07-20",
-      topic: "Obstacle Course & Physical Conditioning",
-      instructor: "PI Staff, 19 JHR BN",
-      status: "Late",
-      remarks: "Arrived 10 mins late",
-    },
-    {
-      date: "2026-07-15",
-      topic: "Fieldcraft & Section Formation",
-      instructor: "Subedar Major B.S. Gurung",
-      status: "Present",
-      remarks: "Satisfactory",
-    },
-    {
-      date: "2026-07-10",
-      topic: "Disaster Management & First Aid",
-      instructor: "Capt. Dr. Animesh Roy (ANO)",
-      status: "Leave",
-      remarks: "College exam duty — sanctioned",
-    },
-  ];
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/v1/attendance", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const payload = (await res.json()) as {
+          success?: boolean;
+          data?: {
+            records?: Array<{
+              date: string;
+              session: string;
+              status: string;
+              remarks: string;
+              markedBy: string;
+            }>;
+            summary?: {
+              total: number;
+              present: number;
+              absent: number;
+              leave: number;
+              percentage: number;
+            };
+          };
+        };
+        if (cancelled || !payload.success || !payload.data) return;
+        const records = payload.data.records ?? [];
+        const summary = payload.data.summary;
+        setAttendanceLog(
+          records.map((r) => ({
+            date: r.date,
+            topic: r.session === "parade" ? "Parade" : r.session,
+            instructor: r.markedBy,
+            status: r.status === "present" ? "Present" : r.status === "leave" ? "Leave" : "Absent",
+            remarks: r.remarks || "",
+          })),
+        );
+        if (summary) {
+          setAttendanceSummary({
+            totalParades: summary.total,
+            attended: summary.present,
+            absent: summary.absent,
+            late: 0,
+            leave: summary.leave,
+            percentage: summary.percentage,
+            drillPercent: summary.percentage,
+            classPercent: summary.percentage,
+            paradePercent: summary.percentage,
+            campPercent: 0,
+          });
+        }
+      } catch {
+        // Keep the honest empty state.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Tasks & Checklist for Cadet
   const [tasks, setTasks] = useState([

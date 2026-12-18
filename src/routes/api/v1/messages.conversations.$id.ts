@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import { ChatService, chatStore } from "@backend/services/messaging/chat.service";
 import { resolveChatUser } from "@backend/lib/chat-auth.server";
@@ -17,7 +18,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id")({
           const data = await ChatService.getConversation(id, user.id);
           return json({ success: true, data });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to get conversation";
+          console.error("[api] request failed", err);
+          const msg = "Failed to get conversation";
           const status = msg.includes("Unauthorized") ? 403 : 404;
           return json({ success: false, error: msg }, status);
         }
@@ -30,7 +32,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id")({
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         const conv = chatStore.conversations.get(id);
         if (!conv) {

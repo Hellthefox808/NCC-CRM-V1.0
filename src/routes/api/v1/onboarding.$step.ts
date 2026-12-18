@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { requireCadetSession } from "@backend/lib/cadet-registry.server";
 
@@ -50,7 +51,14 @@ export const Route = createFileRoute("/api/v1/onboarding/$step")({
           );
         }
 
-        const body = (await request.json().catch(() => ({}))) as { completed?: boolean };
+        const rawBody = await request.json().catch(() => ({}));
+        const { boundedJsonObjectSchema, validateRequestBody } =
+          await import("@backend/lib/validation.schemas");
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "onboarding step");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as { completed?: boolean };
         const isCompleted = body.completed ?? true;
 
         try {
@@ -88,7 +96,12 @@ export const Route = createFileRoute("/api/v1/onboarding/$step")({
           const { data: user } = await db
             .from("cadet_users")
             .select("id")
-            .or(`cadet_id.eq.${cadetId},email.eq.${cadetId}`)
+            .or(
+              [
+                postgrestOrClause("cadet_id", "eq", String(cadetId)),
+                postgrestOrClause("email", "eq", String(cadetId)),
+              ].join(","),
+            )
             .maybeSingle();
 
           const userId = user?.id || cadetId;
@@ -243,8 +256,7 @@ export const Route = createFileRoute("/api/v1/onboarding/$step")({
             },
           });
         } catch (err: unknown) {
-          const errorMessage =
-            err instanceof Error ? err.message : "Failed to update onboarding step";
+          const errorMessage = "Failed to update onboarding step";
           console.error("[Update Onboarding Step Error]", err);
           return json({ success: false, error: errorMessage }, 500);
         }

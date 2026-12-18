@@ -7,7 +7,6 @@ import { RecentRegistrations } from "@frontend/features/Admin/RecentRegistration
 import { NotificationBroadcaster } from "@frontend/features/Admin/NotificationBroadcaster";
 import { AttackSurfaceManager } from "@frontend/features/Admin/AttackSurfaceManager";
 import { EnterpriseDataPlatform, LeaveRecordItem } from "@backend/services/dataPlatform";
-import { useRealtimeData } from "@frontend/hooks/useRealtimeData";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -281,31 +280,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
     setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
-  // Real-time WebSocket Event Handlers
-  const handleRealtimeEnrollmentSubmitted = useCallback(
-    (record: CadetRecord) => {
-      setEnrollments((prev) => {
-        const exists = prev.some((e) => e.id === record.id);
-        if (exists) return prev;
-        return [record, ...prev];
-      });
-      showToast(
-        `⚡ REAL-TIME: New cadet application received from ${record.fullName} (${record.sbuCourse})`,
-      );
-    },
-    [showToast],
-  );
-
-  const handleRealtimeStatusUpdated = useCallback((record: CadetRecord) => {
-    setEnrollments((prev) => prev.map((e) => (e.id === record.id ? record : e)));
-  }, []);
-
-  const { isConnected, latencyMs, activePresenceCount } = useRealtimeData({
-    channels: ["cadre:enrollments", "cadre:notifications", "cadre:presence"],
-    onEnrollmentSubmitted: handleRealtimeEnrollmentSubmitted,
-    onStatusUpdated: handleRealtimeStatusUpdated,
-  });
-
   // Fetch all initial data from Enterprise Data Platform Engine
   const fetchAllData = async () => {
     setIsLoading(true);
@@ -536,7 +510,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
     }
   };
 
-  // Broadcast Notice Handler using Real-time Dispatch
+  // Broadcast Notice Handler
   const handleSendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!broadcastSubject.trim() || !broadcastBody.trim()) {
@@ -572,9 +546,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
         setBroadcastHistory([newMsg, ...broadcastHistory]);
         setBroadcastSubject("");
         setBroadcastBody("");
-        showToast(
-          `📢 Realtime Broadcast Dispatched to ${broadcastTarget} & Synced across WebSockets!`,
-        );
+        showToast(`📢 Broadcast dispatched to ${broadcastTarget}.`);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to dispatch notice";
@@ -748,7 +720,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
           <div className="flex items-center space-x-3 shrink-0">
             <div className="hidden lg:flex items-center space-x-2 glass-pill px-3 py-1.5 rounded-full text-xs font-bold text-emerald-400 border border-emerald-500/30">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>HQ Engine Live ({latencyMs || 24}ms)</span>
+              <span>Use Refresh for latest data</span>
             </div>
 
             <button
@@ -935,7 +907,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                         </span>
                       </h3>
                       <p className="text-xs text-zinc-400 font-medium">
-                        Real-time scrutiny backlog, pending cadet leaves & compliance reminders
+                        Scrutiny backlog, pending cadet leaves & compliance reminders
                       </p>
                     </div>
                   </div>

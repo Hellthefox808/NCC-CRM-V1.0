@@ -1,17 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import crypto from "crypto";
+import { activateTokenSchema, validateRequestBody } from "@backend/lib/validation.schemas";
 
 export const Route = createFileRoute("/api/v1/auth/activate")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const body = (await request.json().catch(() => ({}))) as { token?: string };
-        const rawToken = body.token?.trim();
-
-        if (!rawToken) {
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(activateTokenSchema, rawBody, "activation");
+        if (!validation.success) {
           return json({ success: false, error: "Activation token is required." }, 400);
         }
+        const rawToken = validation.data.token;
 
         try {
           const admin = await getAdmin();
@@ -113,7 +114,7 @@ export const Route = createFileRoute("/api/v1/auth/activate")({
           });
         } catch (err: unknown) {
           console.error("[Activation Verification Error]", err);
-          const errorMsg = err instanceof Error ? err.message : "Failed to verify activation token";
+          const errorMsg = "Failed to verify activation token";
           return json({ success: false, error: errorMsg }, 500);
         }
       },

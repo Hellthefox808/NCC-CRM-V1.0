@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { getOrSetCache, invalidateCachePrefix } from "@backend/lib/cache.server";
 
@@ -13,16 +14,22 @@ export const Route = createFileRoute("/api/v1/annual-plans")({
           return json({ success: false, error: "Invalid plan year parameter." }, 400);
         }
 
-        const cacheKey = `ncc:annual_plans:${parsedYear}`;
+        const { requireOfficer } = await import("@backend/lib/cadet-registry.server");
+        const officerGate = await requireOfficer(request);
+        const audience = officerGate.ok ? "officer" : "public";
+        const cacheKey = `ncc:annual_plans:${audience}:${parsedYear}`;
 
         try {
           const plans = await getOrSetCache(cacheKey, 120, async () => {
             const admin = await getAdmin();
-            const { data, error } = await admin
+            let query = admin
               .from("annual_plans")
               .select("*")
               .eq("plan_year", parsedYear)
-              .order("created_at", { ascending: true });
+              .order("created_at", { ascending: true })
+              .limit(100);
+            if (!officerGate.ok) query = query.neq("status", "DRAFT");
+            const { data, error } = await query;
 
             if (error) throw error;
             return data ?? [];
@@ -34,7 +41,9 @@ export const Route = createFileRoute("/api/v1/annual-plans")({
               data: { plans },
             },
             200,
-            { "Cache-Control": "public, max-age=120, stale-while-revalidate=300" },
+            audience === "public"
+              ? { "Cache-Control": "public, max-age=120, stale-while-revalidate=300" }
+              : { "Cache-Control": "private, no-store" },
           );
         } catch {
           return json({ success: false, error: "Failed to fetch annual plans" }, 500);
@@ -46,7 +55,12 @@ export const Route = createFileRoute("/api/v1/annual-plans")({
         const gate = await requireOfficer(request);
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const title = typeof body.title === "string" ? body.title : "";
         const targetMonth = typeof body.targetMonth === "string" ? body.targetMonth : "";
         if (!title || !targetMonth) {

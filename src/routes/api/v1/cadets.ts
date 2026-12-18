@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { json, sanitizePostgrestQuery } from "@backend/lib/ncc-db";
+import { json } from "@backend/lib/ncc-db";
+import { parsePagination, postgrestOrClause } from "@backend/lib/auth-session.server";
 
 export const Route = createFileRoute("/api/v1/cadets")({
   server: {
@@ -13,16 +14,11 @@ export const Route = createFileRoute("/api/v1/cadets")({
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
         const url = new URL(request.url);
-        const rawSearch = url.searchParams.get("search")?.trim();
-        const search = rawSearch ? sanitizePostgrestQuery(rawSearch) : null;
+        const search = url.searchParams.get("search")?.trim().slice(0, 100) || null;
         const batch = url.searchParams.get("batch");
         const wing = url.searchParams.get("wing");
         const course = url.searchParams.get("course");
-        const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
-        const limit = Math.min(
-          200,
-          Math.max(1, parseInt(url.searchParams.get("limit") || "25", 10)),
-        );
+        const { page, limit } = parsePagination(url.searchParams, 25, 100);
 
         try {
           const admin = await getAdmin();
@@ -33,13 +29,9 @@ export const Route = createFileRoute("/api/v1/cadets")({
           if (course) query = query.eq("course", course);
           if (search) {
             query = query.or(
-              [
-                `full_name.ilike.%${search}%`,
-                `enrollment_id.ilike.%${search}%`,
-                `sbu_id.ilike.%${search}%`,
-                `mobile.ilike.%${search}%`,
-                `email.ilike.%${search}%`,
-              ].join(","),
+              ["full_name", "enrollment_id", "sbu_id", "mobile", "email"]
+                .map((column) => postgrestOrClause(column, "ilike", search, { contains: true }))
+                .join(","),
             );
           }
 
@@ -47,6 +39,18 @@ export const Route = createFileRoute("/api/v1/cadets")({
             .order("full_name", { ascending: true })
             .range((page - 1) * limit, page * limit - 1);
           if (error) throw error;
+
+          const { auditRegisterAccess } = await import("@backend/lib/audit-log.server");
+          const { extractClientIp } = await import("@backend/lib/validation.schemas");
+          const audit = await auditRegisterAccess({
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
+            kind: "read",
+            target: "cadet_register",
+            ip: extractClientIp(request),
+            recordCount: (data ?? []).length,
+          });
+          if (!audit.ok) console.error("[cadets] register-read audit failed:", audit.error);
 
           return json({
             success: true,

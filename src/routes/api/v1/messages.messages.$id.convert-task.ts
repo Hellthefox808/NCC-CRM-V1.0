@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import { ChatService, chatStore } from "@backend/services/messaging/chat.service";
 import { resolveChatUser } from "@backend/lib/chat-auth.server";
@@ -13,7 +14,12 @@ export const Route = createFileRoute("/api/v1/messages/messages/$id/convert-task
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         const title = typeof body.title === "string" ? body.title : "";
         const assignedTo = typeof body.assignedTo === "string" ? body.assignedTo : undefined;
@@ -48,7 +54,8 @@ export const Route = createFileRoute("/api/v1/messages/messages/$id/convert-task
 
           return json({ success: true, data: result }, 201);
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to convert message to task";
+          console.error("[api] request failed", err);
+          const msg = "Failed to convert message to task";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }

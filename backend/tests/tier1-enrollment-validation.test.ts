@@ -22,7 +22,7 @@ describe("Tier 1: Cadet Enrollment & Form 1 Validation Tests", () => {
     bankName: "State Bank of India",
     accountNumber: "38927481920",
     ifscCode: "SBIN0001234",
-    aadhaarNumber: "987654321098",
+    aadhaarNumber: "200000000006",
     presentAddress: "Hostel Block B, Sarala Birla University",
     permanentAddress: "Ranchi, Jharkhand",
     pinCode: "834001",
@@ -58,11 +58,11 @@ describe("Tier 1: Cadet Enrollment & Form 1 Validation Tests", () => {
     });
 
     it("cleans non-digit characters from Aadhaar numbers", () => {
-      const payload = getValidPayload({ aadhaarNumber: "9876-5432-1098" });
+      const payload = getValidPayload({ aadhaarNumber: "2000-0000-0006" });
       const result = cadetEnrollmentSchema.safeParse(payload);
       assert.equal(result.success, true);
       if (result.success) {
-        assert.equal(result.data.aadhaarNumber, "987654321098");
+        assert.equal(result.data.aadhaarNumber, "200000000006");
       }
     });
   });

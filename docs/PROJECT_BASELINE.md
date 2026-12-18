@@ -1,5 +1,11 @@
 # Project Baseline Report (Phase 00)
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Project Name**: 19 Jharkhand Battalion NCC Cadre & Command Portal (SBU Sub-Unit)  
 **Version**: 3.0.0  
 **Baseline Date**: August 11, 2026  

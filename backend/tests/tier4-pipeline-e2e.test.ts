@@ -16,6 +16,7 @@ import {
   clearMemoryTokens,
 } from "../lib/auth-otp.server.ts";
 import { bearer } from "../lib/cadet-registry.server.ts";
+import { buildSessionCookie, hashSessionToken } from "../lib/auth-session.server.ts";
 import { queueEmailJobsBatch } from "../services/queue/queue.service.ts";
 
 describe("Tier 4: End-to-End Operational Pipeline & Cadet Lifecycle E2E Tests", () => {
@@ -61,7 +62,7 @@ describe("Tier 4: End-to-End Operational Pipeline & Cadet Lifecycle E2E Tests", 
       bankName: "Punjab National Bank",
       accountNumber: "5892019482910",
       ifscCode: "PUNB0123400",
-      aadhaarNumber: "987654321098",
+      aadhaarNumber: "200000000006",
       presentAddress: "Hostel 3, SBU Campus",
       permanentAddress: "Dhanbad, Jharkhand",
       pinCode: "826001",
@@ -138,14 +139,37 @@ describe("Tier 4: End-to-End Operational Pipeline & Cadet Lifecycle E2E Tests", 
     const loginValid = await verifyPasswordHash(cadetPassword, passwordHash);
     assert.equal(loginValid, true);
 
-    // ── STAGE 10: Session Creation & Bearer Token Extraction ────────────
+    // ── STAGE 10: Cookie-Only Session (no bearer header, no body token) ──
     const sessionToken = `sess_${crypto.randomBytes(32).toString("hex")}`;
-    const mockRequest = new Request("http://localhost", {
-      headers: {
-        authorization: `Bearer ${sessionToken}`,
-      },
+
+    // Authorization bearer header alone is NOT a session any more.
+    const headerOnlyRequest = new Request("http://localhost", {
+      headers: { authorization: `Bearer ${sessionToken}` },
     });
-    const extractedToken = bearer(mockRequest);
-    assert.equal(extractedToken, sessionToken);
+    assert.equal(bearer(headerOnlyRequest), null);
+
+    // The raw token travels only in the HttpOnly session cookie.
+    const cookieHeader = buildSessionCookie(sessionToken, 8 * 3600);
+    assert.ok(cookieHeader.startsWith(`ncc_session=${sessionToken};`));
+    assert.ok(cookieHeader.includes("HttpOnly"));
+    assert.ok(cookieHeader.includes("SameSite=Strict"));
+
+    const cookieRequest = new Request("http://localhost", {
+      headers: { cookie: cookieHeader.split(";")[0] },
+    });
+    assert.equal(bearer(cookieRequest), sessionToken);
+
+    // Login response body carries no token (cookie-only session).
+    const loginBody = {
+      success: true,
+      data: { userType: "cadet", user: { email: applicantInput.email } },
+    };
+    assert.ok(!JSON.stringify(loginBody).includes(sessionToken));
+    assert.ok(!("token" in loginBody.data));
+
+    // Only the SHA-256 hash is stored server-side, never the raw token.
+    const storedToken = hashSessionToken(sessionToken);
+    assert.notEqual(storedToken, sessionToken);
+    assert.equal(storedToken, crypto.createHash("sha256").update(sessionToken).digest("hex"));
   });
 });

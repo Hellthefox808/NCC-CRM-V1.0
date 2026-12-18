@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { json } from "@backend/lib/ncc-db";
+import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import {
   otpVerifySchema,
   validateRequestBody,
@@ -105,7 +106,12 @@ export const Route = createFileRoute("/api/v1/auth/otp/verify")({
                 const { data: user } = await db
                   .from("cadet_users")
                   .select("id")
-                  .or(`cadet_id.eq.${cadet.id},email.eq.${cadet.email || ""}`)
+                  .or(
+                    [
+                      postgrestOrClause("cadet_id", "eq", String(cadet.id)),
+                      postgrestOrClause("email", "eq", String(cadet.email || "")),
+                    ].join(","),
+                  )
                   .maybeSingle();
 
                 if (user?.id) {
@@ -148,16 +154,14 @@ export const Route = createFileRoute("/api/v1/auth/otp/verify")({
             data: { verified: true, passwordUpdated: false, purpose },
           });
         } catch (err) {
-          // Log system error
+          console.error("[otp/verify] system error", err);
           const { logAuditEvent } = await import("@backend/lib/audit-log.server");
           logAuditEvent({
             actor: identifier,
             action: "otp_failed",
             target: "system_error",
             ip: clientIp,
-            metadata: {
-              error: err instanceof Error ? err.message : "Unknown error",
-            },
+            metadata: { reason: "system_error" },
           });
 
           return json(
