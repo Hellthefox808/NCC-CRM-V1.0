@@ -99,3 +99,12 @@ jobs:
       - run: npm run build
         env:
           NODE_ENV: production
+      # The Vercel preview deploys this preset; verify it stays deployable
+      # (emits .vercel/output) in CI instead of failing only on Vercel.
+      - name: Verify Vercel-preset build output
+        run: |
+          rm -rf .vercel
+          NITRO_PRESET=vercel npm run build
+          test -f .vercel/output/nitro.json
+        env:
+          NODE_ENV: production
