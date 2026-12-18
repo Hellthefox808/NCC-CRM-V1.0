@@ -92,14 +92,14 @@ export function createSupabaseFetch(
 
     // Bound the request, preserving any caller-supplied cancellation:
     // abort when the caller aborts OR the timeout elapses, whichever first.
+    // A hand-rolled controller + ref'd timer is used instead of
+    // AbortSignal.timeout(): its timer is unref'd, so in a process with
+    // nothing else keeping the event loop alive (tests, short-lived
+    // serverless invocations) the timeout may never fire.
     const timeoutMs =
       options.timeoutMs !== undefined
         ? resolveSupabaseFetchTimeoutMs(options.timeoutMs)
         : resolveSupabaseFetchTimeoutMs();
-    const timeoutSignal =
-      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(timeoutMs)
-        : undefined;
 
     const callerSignals: AbortSignal[] = [];
     if (init?.signal) callerSignals.push(init.signal);
@@ -107,13 +107,42 @@ export function createSupabaseFetch(
       if (!callerSignals.includes(input.signal)) callerSignals.push(input.signal);
     }
 
-    let signal: AbortSignal | undefined;
-    if (timeoutSignal && callerSignals.length > 0 && typeof AbortSignal.any === "function") {
-      signal = AbortSignal.any([...callerSignals, timeoutSignal]);
-    } else {
-      signal = timeoutSignal ?? callerSignals[0];
+    const controller = new AbortController();
+    const onCallerAbort = (event: Event) => {
+      controller.abort((event.target as AbortSignal).reason);
+    };
+    for (const callerSignal of callerSignals) {
+      if (callerSignal.aborted) {
+        controller.abort(callerSignal.reason);
+        break;
+      }
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
     }
 
-    return baseFetch(input, { ...init, headers, signal });
+    const timer = controller.signal.aborted
+      ? undefined
+      : setTimeout(() => {
+          controller.abort(
+            new DOMException(`Supabase request timed out after ${timeoutMs}ms`, "TimeoutError"),
+          );
+        }, timeoutMs);
+
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      for (const callerSignal of callerSignals) {
+        callerSignal.removeEventListener("abort", onCallerAbort);
+      }
+    };
+
+    return baseFetch(input, { ...init, headers, signal: controller.signal }).then(
+      (response) => {
+        cleanup();
+        return response;
+      },
+      (error: unknown) => {
+        cleanup();
+        throw error;
+      },
+    );
   };
 }
