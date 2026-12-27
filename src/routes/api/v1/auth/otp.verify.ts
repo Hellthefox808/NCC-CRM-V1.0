@@ -133,6 +133,16 @@ export const Route = createFileRoute("/api/v1/auth/otp/verify")({
           if (newPassword) {
             await setPortalPassword(identifier, newPassword);
 
+            // Revoke any prior active sessions (DB + L1/L2 caches) on OTP password reset.
+            const { findCadetByIdentifier, revokeSessionsForAccount } =
+              await import("@backend/lib/cadet-registry.server");
+            const cadet = await findCadetByIdentifier(identifier).catch(() => null);
+            await revokeSessionsForAccount([
+              identifier,
+              typeof cadet?.enrollment_id === "string" ? cadet.enrollment_id : null,
+              typeof cadet?.email === "string" ? cadet.email : null,
+            ]);
+
             // Log password reset completion
             logAuditEvent({
               actor: identifier,

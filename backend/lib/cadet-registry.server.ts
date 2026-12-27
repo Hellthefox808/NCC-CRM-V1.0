@@ -11,6 +11,7 @@ import {
   isOfficerRole,
   postgrestOrClause,
   sessionCacheKey,
+  sessionCacheKeyFromHash,
   sessionTokenFromRequest,
 } from "./auth-session.server.ts";
 
@@ -38,6 +39,46 @@ export function bearer(request: Request): string | null {
 export async function invalidateSessionCache(token: string): Promise<void> {
   const { invalidateCache } = await import("./cache.server.ts");
   await invalidateCache(sessionCacheKey(token));
+}
+
+/**
+ * Deletes every persisted session matching any of the supplied account
+ * identifiers (email or cadet enrollment ID, case-insensitive) and evicts
+ * their SHA-256-keyed entries from L1/L2 session caches immediately.
+ */
+export async function revokeSessionsForAccount(
+  identifiers: Array<string | null | undefined>,
+): Promise<number> {
+  const unique = Array.from(
+    new Set(identifiers.map((v) => String(v || "").trim()).filter(Boolean)),
+  );
+  if (unique.length === 0) return 0;
+
+  const filters: string[] = [];
+  for (const id of unique) {
+    filters.push(postgrestOrClause("email", "ilike", id));
+    filters.push(postgrestOrClause("cadet_enrollment_id", "ilike", id));
+  }
+
+  const admin = await getAdmin();
+  const { data, error } = await admin
+    .from("app_sessions")
+    .delete()
+    .or(filters.join(","))
+    .select("token");
+  if (error) throw error;
+
+  const rows = (data ?? []) as Array<{ token?: string | null }>;
+  const { invalidateCache } = await import("./cache.server.ts");
+  await Promise.all(
+    rows
+      .map((row) => row.token)
+      .filter(
+        (tokenHash): tokenHash is string => typeof tokenHash === "string" && tokenHash.length > 0,
+      )
+      .map((tokenHash) => invalidateCache(sessionCacheKeyFromHash(tokenHash))),
+  );
+  return rows.length;
 }
 
 /** Validates the portal session token and requires the officer (admin) role. */

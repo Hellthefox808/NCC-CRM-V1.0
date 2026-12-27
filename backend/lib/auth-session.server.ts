@@ -94,9 +94,14 @@ export function hashSessionToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
+/** Cache key from an already-hashed SHA-256 session token. */
+export function sessionCacheKeyFromHash(tokenHash: string): string {
+  return `ncc:session:${tokenHash}`;
+}
+
 /** Cache keys contain the token hash, never the raw token. */
 export function sessionCacheKey(token: string): string {
-  return `ncc:session:${hashSessionToken(token)}`;
+  return sessionCacheKeyFromHash(hashSessionToken(token));
 }
 
 export function generateSessionToken(): string {

@@ -160,13 +160,9 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
             );
           }
 
-          // Invalidate any prior sessions for this account after password reset/activation.
-          const { postgrestOrClause } = await import("@backend/lib/auth-session.server");
-          const sessionFilters = [postgrestOrClause("email", "eq", userIdentifier)];
-          if (userEmail && userEmail !== userIdentifier) {
-            sessionFilters.push(postgrestOrClause("email", "eq", userEmail));
-          }
-          await admin.from("app_sessions").delete().or(sessionFilters.join(","));
+          // Invalidate any prior sessions (DB rows + L1/L2 session caches) after password reset/activation.
+          const { revokeSessionsForAccount } = await import("@backend/lib/cadet-registry.server");
+          await revokeSessionsForAccount([userIdentifier, userEmail]);
 
           // Send confirmation email only to a deliverable address
           const deliverableEmail = filterDeliverableEmails([userEmail])[0] ?? null;

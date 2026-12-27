@@ -1,7 +1,7 @@
 # NCC CRM V1.0 — Release Verification & Engineering Evidence
 
 **Branch:** `feat/sync-all-in-elite-hardening` (ahead of `main` `de23368` and exact PR #30 tree `3c2721f`)
-**Release Status:** **NOT PRODUCTION-READY** — local unit, E2E, build, audit, and synthetic production-server smoke checks pass, but live hosted Supabase/Redis connectivity, seeded-DB happy-path E2E, multi-engine browser screenshots, and public Git-history PII purge remain unverified/pending owner action.
+**Release Status:** **NOT PRODUCTION-READY** — local unit, E2E (dev + prod via in-process fake PostgREST), build, audit, and synthetic production-server checks pass, but live hosted Supabase/Redis connectivity, hosted Supabase happy-path E2E, multi-engine browser screenshots, and public Git-history PII purge remain unverified/pending owner action.
 
 ---
 
@@ -15,7 +15,8 @@
 | Automatic public PII notice broadcast on status change | Removed `autoDispatchAlert` checkbox calling `broadcastNotice()` with applicant name, ID, medical findings, and officer remarks. | **passed** | `AdminDashboard.tsx` |
 | Fake pending IDs / fake success toasts | Removed invented `MSG-`, `CLS-`, `DISC-`, and `LV-2026-` IDs plus fake `setTimeout` consent PDF toast in `ActivitiesGallery.tsx`. Failed saves now preserve inputs and show honest error copy. | **passed** | `AdminDashboard.tsx`, `CadetDashboard.tsx`, `ActivitiesGallery.tsx` |
 | `README` hosted URL health check | Not probed against live production host (outside local scope; no hosted deploy performed). | **untested** | Host check deferred to authorized deploy window |
-| `NODE_ENV=development` local build bug (newly caught) | Local `.env` sets `NODE_ENV=development`. Running `npm run build` without `NODE_ENV=production` emits `jsxDEV` calls in `.output/server/_ssr/*`, crashing `GET /` with `500 TypeError: import_jsx_dev_runtime.jsxDEV is not a function` when booted with `NODE_ENV=production`. Rebuilding with `NODE_ENV=production` fixed all SSR pages cleanly. | **passed** (with `NODE_ENV=production`) | Re-tested live against `.output/server/index.mjs` |
+| `NODE_ENV=development` local build bug (newly caught) | Local `.env` sets `NODE_ENV=development`. Running `npm run build` without `NODE_ENV=production` emits `jsxDEV` calls in `.output/server/_ssr/*`, crashing `GET /` with `500 TypeError: import_jsx_dev_runtime.jsxDEV is not a function` when booted with `NODE_ENV=production`. Rebuilding with `NODE_ENV=production` fixed all SSR pages cleanly. | **passed** (with `NODE_ENV=production`) | Re-tested live via `npm run test:e2e:prod` |
+| Stale cached sessions surviving password reset (caught by new E2E suite) | `e2e/full-journeys.test.ts` exposed `GET /api/v1/auth/me` returning `200` after `POST /api/v1/auth/set-password` deleted `app_sessions` rows, because the 300s L1/L2 session cache (`ncc:session:<sha256>`) was not evicted; `POST /api/v1/auth/otp/verify` password reset also skipped revoking sessions. Added `sessionCacheKeyFromHash()` + shared `revokeSessionsForAccount()` deleting rows (`ilike` on `email` / `cadet_enrollment_id`) and evicting every deleted token hash across L1/L2 caches in both routes. | **passed** | `e2e/full-journeys.test.ts` (`401` + `0` rows in `app_sessions`) in both dev and prod |
 
 ---
 
@@ -94,13 +95,14 @@ Built with `NODE_ENV=production npm run build` and started with synthetic env (`
 | `npm run scan:pii` | `scan-pii: clean` | **passed** |
 | `npm run typecheck` | Exit `0` (0 errors) | **passed** |
 | `npm run lint` | Exit `0` (0 errors, 0 warnings) | **passed** |
-| `npm test` | `253 tests, 86 suites, 253 pass, 0 fail` (`3410.223ms`) | **passed** |
-| `npm run test:e2e` | `15 tests, 7 suites, 15 pass, 0 fail` (`16961.2359ms`, synthetic env) | **passed** |
-| `NODE_ENV=production npm run build` | Exit `0` (client `1.07s`, Nitro SSR `506ms`) | **passed** |
-| `node scratch/prod-smoke.mjs` | `PROD_SMOKE_PASS` (13 assertions across HTML + API + CSRF + headers) | **passed** |
+| `npm test` | `253 tests, 86 suites, 253 pass, 0 fail` (`2407.8407ms`) | **passed** |
+| `npm run test:e2e` (dev, serial) | `29 tests, 12 suites, 29 pass, 0 fail` (`34670.5745ms`; 20 security-flow + 9 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
+| `NODE_ENV=production npm run build` | Exit `0` (client `1.03s`, SSR `1.04s`, Nitro `417ms`) | **passed** |
+| `npm run test:e2e:prod` (prod `.output/server/index.mjs`, serial) | `29 tests, 12 suites, 29 pass, 0 fail` (`22491.9791ms`; 20 security-flow + 9 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
+| `node scratch/prod-smoke.mjs` | `PROD_SMOKE_PASS` (prior build `9c80922`; superseded by `npm run test:e2e:prod` `29/29`) | **passed** |
 | `git diff --check` | Exit `0` | **passed** |
 | `npm run prisma:validate` / `prisma:generate` | Scripts removed with Prisma in PR #30 | **blocked (retired)** |
-| Seeded-DB E2E happy paths | Requires live/disposable Supabase with `20261218120000_elite_hardening.sql` | **untested** |
+| Hosted Supabase E2E happy paths | In-process `fake-postgrest.ts` covers HTTP journeys locally; live/disposable Supabase with `20261218120000_elite_hardening.sql` still unverified | **untested** |
 | Playwright 5-viewport / 2-engine screenshots (`360/390/768/1024/1440`) | Playwright browser suite not installed in repo; visual checks deferred | **untested** |
 | `git push` / PR creation | `github.com` unreachable via DNS64-only hotspot; `gh` not authenticated | **blocked** |
 
