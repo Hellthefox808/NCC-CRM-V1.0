@@ -222,7 +222,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
     "Please re-upload a clear scanned copy of your 10th & 12th marksheets and Aadhaar card.",
   );
   const [assignedPlatoon, setAssignedPlatoon] = useState<string>("Platoon Alpha (Senior Division)");
-  const [autoDispatchAlert, setAutoDispatchAlert] = useState<boolean>(true);
 
   // Broadcast Form State
   const [broadcastSubject, setBroadcastSubject] = useState<string>("");
@@ -483,23 +482,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
       });
 
       if (res.success) {
-        showToast(`Status updated successfully for ${selectedRecord.fullName}`);
-
-        if (autoDispatchAlert) {
-          try {
-            await EnterpriseDataPlatform.broadcastNotice({
-              title: `[19 JHR BN] Application Status: ${editingStatus}`,
-              body: `Dear ${selectedRecord.fullName} (${selectedRecord.id}), your application is now "${editingStatus}". Follow-up details: ${structuredRemarks}`,
-              category: "Parade Order",
-              priority: "High",
-            });
-          } catch {
-            /* non-blocking */
-          }
-        }
-
+        showToast(
+          `Status updated to "${editingStatus}" for ${selectedRecord.fullName}. Decision and remarks remain private to this application record.`,
+        );
         setSelectedRecord(null);
         fetchAllData();
+      } else {
+        showToast(
+          res.error || "Could not confirm the status update. Refresh and check the record.",
+        );
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed";
@@ -531,22 +522,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
         priority: "High",
       });
 
-      if (res.success) {
+      if (res.success && res.data?.notification?.id) {
         const newMsg: BroadcastMessage = {
-          id: res.data?.notification?.id || `MSG-${Math.floor(100 + Math.random() * 900)}`,
+          id: res.data.notification.id,
           subject: broadcastSubject,
           body: broadcastBody,
           target: broadcastTarget,
           sentAt: new Date().toISOString().replace("T", " ").slice(0, 16),
           recipientCount: enrollments.length,
-          deliveryStatus: "Delivered (100%)",
+          deliveryStatus: "Published to portal",
           channels: activeChannels,
         };
 
         setBroadcastHistory([newMsg, ...broadcastHistory]);
         setBroadcastSubject("");
         setBroadcastBody("");
-        showToast(`📢 Broadcast dispatched to ${broadcastTarget}.`);
+        showToast(`Notice published to ${broadcastTarget}.`);
+      } else {
+        showToast(res.error || "Notice could not be confirmed. Refresh before resending.");
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to dispatch notice";
@@ -569,24 +562,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
         event_type: "Training",
       });
 
-      const newItem: ClassScheduleItem = {
-        id: createRes.data?.event?.id || `CLS-${Math.floor(100 + Math.random() * 900)}`,
-        title: newClassForm.title,
-        topic: newClassForm.topic,
-        instructor: newClassForm.instructor,
-        date: newClassForm.date,
-        time: newClassForm.time,
-        venue: newClassForm.venue,
-        batchTarget: newClassForm.batchTarget,
-        status: "Scheduled",
-      };
+      if (createRes.success && createRes.data?.event?.id) {
+        const newItem: ClassScheduleItem = {
+          id: createRes.data.event.id,
+          title: newClassForm.title,
+          topic: newClassForm.topic,
+          instructor: newClassForm.instructor,
+          date: newClassForm.date,
+          time: newClassForm.time,
+          venue: newClassForm.venue,
+          batchTarget: newClassForm.batchTarget,
+          status: "Scheduled",
+        };
 
-      setClasses([newItem, ...classes]);
-      setCreateClassModal(false);
-      showToast("Training session scheduled and published to cadet portal.");
-    } catch {
-      showToast("Scheduled locally in session.");
-      setCreateClassModal(false);
+        setClasses([newItem, ...classes]);
+        setCreateClassModal(false);
+        showToast("Training session saved and published to cadet portal.");
+      } else {
+        showToast(createRes.error || "We couldn’t save the training session. Please try again.");
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Network or server error";
+      showToast(`We couldn’t save the training session: ${message}`);
     }
   };
 
@@ -603,37 +600,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
         type: newDisciplineForm.type,
         title: newDisciplineForm.title,
         remarks: newDisciplineForm.remarks,
-        officerName: "Capt. Dr. Animesh Roy (ANO)",
       });
 
       if (res.success && res.data?.record) {
         setDisciplineEntries([res.data.record, ...disciplineEntries]);
+        setCreateDisciplineModal(false);
+        showToast(`Discipline record saved for ${targetCadet.fullName}.`);
       } else {
-        const fallbackEntry: DisciplineEntry = {
-          id: `DISC-${Math.floor(100 + Math.random() * 900)}`,
-          cadetId: targetCadet.id,
-          cadetName: targetCadet.fullName,
-          type: newDisciplineForm.type,
-          title: newDisciplineForm.title,
-          date: new Date().toISOString().split("T")[0],
-          remarks: newDisciplineForm.remarks,
-          officerName: "Capt. Dr. Animesh Roy (ANO)",
-        };
-        setDisciplineEntries([fallbackEntry, ...disciplineEntries]);
+        showToast(
+          res.error || "We couldn’t confirm this discipline record. Refresh before trying again.",
+        );
       }
-
-      setCreateDisciplineModal(false);
-      showToast(`Discipline record recorded for ${targetCadet.fullName}`);
-    } catch {
-      showToast("Saved discipline record.");
-      setCreateDisciplineModal(false);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Network or server error";
+      showToast(`We couldn’t save the discipline record: ${message}`);
     }
   };
 
-  // Excel Master Download
-  const handleDownloadExcel = () => {
-    window.open("/api/export-excel", "_blank");
-    showToast("Downloading 19 JHR BN Master Nominal Roll Excel workbook...");
+  // CSV Master Nominal Roll Export (uses versioned /api/v1/export-excel with cookie session)
+  const handleDownloadExcel = async () => {
+    try {
+      const res = await fetch(EnterpriseDataPlatform.getExportExcelUrl(), {
+        credentials: "same-origin",
+        signal: AbortSignal.timeout(30_000),
+      });
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok) {
+        const errPayload = contentType.includes("application/json")
+          ? ((await res.json().catch(() => null)) as { error?: string } | null)
+          : null;
+        showToast(errPayload?.error || `CSV export failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (!contentType.includes("text/csv")) {
+        showToast("CSV export returned an unexpected response type. Check your session.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "NCC_19JHR_BN_Enrollments.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast("Downloaded 19 JHR BN enrollment CSV export.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Network error";
+      showToast(`CSV export failed: ${message}`);
+    }
   };
 
   const navMenuItems = [
@@ -2972,21 +2988,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                 />
               </div>
 
-              {/* AUTOMATED FOLLOW-UP ALERT DISPATCH CHECKBOX */}
-              <div className="flex items-center space-x-2.5 p-3 rounded-xl glass-panel border border-white/10 bg-white/5">
-                <input
-                  type="checkbox"
-                  id="autoDispatchAlert"
-                  checked={autoDispatchAlert}
-                  onChange={(e) => setAutoDispatchAlert(e.target.checked)}
-                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 focus:ring-offset-gray-900 cursor-pointer"
-                />
-                <label
-                  htmlFor="autoDispatchAlert"
-                  className="text-xs text-zinc-300 font-medium cursor-pointer"
-                >
-                  Instantly dispatch follow-up notification to cadet portal with these instructions
-                </label>
+              {/* PRIVACY NOTE — DECISIONS ARE NOT PUBLISHED TO THE GENERAL FEED */}
+              <div className="p-3 rounded-xl glass-panel border border-white/10 bg-white/5 text-xs text-zinc-300">
+                Status updates and officer remarks are saved privately on the applicant’s record
+                only. They are never posted to the general notice feed.
               </div>
 
               {/* ACTION BUTTONS */}

@@ -17,6 +17,15 @@ export const Route = createFileRoute("/api/v1/health")({
           Expires: "0",
         };
 
+        // Fast liveness probe: no dependency queries, no auth required.
+        if (probeType === "liveness") {
+          return json(
+            { status: "ALIVE", timestamp: new Date().toISOString() },
+            200,
+            noCacheHeaders,
+          );
+        }
+
         // Public response is minimal: status + timestamp only. Detailed
         // dependency/memory diagnostics require an officer session
         // (?type=detail) and never leak raw error messages.
@@ -30,20 +39,33 @@ export const Route = createFileRoute("/api/v1/health")({
           return json({ status: "ok", timestamp: new Date().toISOString() }, 200, noCacheHeaders);
         }
 
-        // Primary Database (Supabase PostgreSQL) readiness check
-        const supabaseHealth = await checkSupabaseAdminHealth();
+        // Run independent dependency probes concurrently with bounded deadlines.
+        const withTimeout = <T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+          new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(fallback), ms);
+            promise
+              .then((val) => {
+                clearTimeout(timer);
+                resolve(val);
+              })
+              .catch(() => {
+                clearTimeout(timer);
+                resolve(fallback);
+              });
+          });
 
-        // Redis cache status probe
-        let redisStatus: { mode: string; connected: boolean; error?: string } = {
-          mode: "unknown",
-          connected: false,
-        };
-        try {
-          redisStatus = await getRedisStatus();
-        } catch (err) {
-          console.error("[health] redis probe failed", err);
-          redisStatus = { mode: "memory", connected: false, error: "Cache service degraded" };
-        }
+        const [supabaseHealth, redisStatus] = await Promise.all([
+          withTimeout(checkSupabaseAdminHealth(), 5000, {
+            status: "DISCONNECTED" as const,
+            connected: false,
+            error: "Probe timed out",
+          }),
+          withTimeout<{ mode: string; connected: boolean; error?: string }>(
+            getRedisStatus(),
+            3000,
+            { mode: "memory", connected: false, error: "Cache service degraded" },
+          ),
+        ]);
 
         const mem = process.memoryUsage();
         const memoryUsageMb = Math.round((mem.heapUsed / 1024 / 1024) * 100) / 100;

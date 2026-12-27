@@ -301,6 +301,17 @@ describe("public surface", () => {
       assert.ok(csp.includes("frame-ancestors 'none'"), `expected strict API CSP, got: ${csp}`);
     },
   );
+
+  test(
+    "GET /api/v1/health?type=liveness returns 200 JSON with ALIVE",
+    { timeout: 30_000 },
+    async () => {
+      const res = await api("GET", "/api/v1/health?type=liveness");
+      assert.equal(res.status, 200);
+      assert.equal(res.json?.status, "ALIVE");
+      assert.equal(typeof res.json?.timestamp, "string");
+    },
+  );
 });
 
 describe("authentication gates (no session cookie)", () => {

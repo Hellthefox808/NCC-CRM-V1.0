@@ -398,25 +398,18 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
           },
           ...leaveHistory,
         ]);
+        setLeaveStartDate("");
+        setLeaveEndDate("");
+        setLeaveDescription("");
+        showToast("Leave application saved and sent to the ANO Office.");
       } else {
-        const newLeave = {
-          id: `LV-2026-${Math.floor(100 + Math.random() * 900)}`,
-          category: leaveReasonCategory,
-          startDate: leaveStartDate,
-          endDate: leaveEndDate,
-          status: "Pending",
-          officerRemarks: "Under review by ANO Office SBU Sub-Unit",
-          officerName: "Pending Verification",
-        };
-        setLeaveHistory([newLeave, ...leaveHistory]);
+        showToast(
+          res.error ||
+            "We couldn’t confirm your leave request. Check its status before trying again.",
+        );
       }
-
-      setLeaveStartDate("");
-      setLeaveEndDate("");
-      setLeaveDescription("");
-      showToast("Leave application submitted to ANO Office successfully.");
     } catch {
-      showToast("Application submitted.");
+      showToast("We couldn’t confirm your leave request. Check its status before trying again.");
     }
   };
 

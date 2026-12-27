@@ -162,32 +162,64 @@ export class EnterpriseDataPlatform {
 
     for (let attempt = 0; attempt <= effectiveRetries; attempt++) {
       try {
+        const signal =
+          fetchOptions.signal ||
+          (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+            ? AbortSignal.timeout(15_000)
+            : undefined);
         const response = await fetch(`${this.BASE_URL}${endpoint}`, {
           ...fetchOptions,
+          signal,
           credentials: "same-origin",
           headers,
         });
 
-        const json = await response.json().catch(() => ({}));
+        if (response.status === 204) {
+          return {
+            success: true,
+            requestId,
+          } as ApiResponse<T>;
+        }
+
+        const contentType = response.headers.get("content-type") || "";
+        const isJson = contentType.includes("application/json");
+        const parsed = isJson
+          ? ((await response.json().catch(() => null)) as Record<string, unknown> | null)
+          : null;
 
         if (!response.ok) {
           throw new DataPlatformError(
-            json.error || json.message || `Request failed with status ${response.status}`,
-            json.code || `HTTP_${response.status}`,
+            (parsed?.error as string) ||
+              (parsed?.message as string) ||
+              `Request failed with status ${response.status}`,
+            (parsed?.code as string) || `HTTP_${response.status}`,
             response.status,
-            json.requestId || requestId,
+            (parsed?.requestId as string) || requestId,
           );
         }
 
-        return json as ApiResponse<T>;
+        if (!isJson || !parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new DataPlatformError(
+            "Received an unexpected non-JSON response from the server.",
+            "INVALID_JSON_RESPONSE",
+            response.status,
+            requestId,
+          );
+        }
+
+        return parsed as unknown as ApiResponse<T>;
       } catch (err: unknown) {
         lastError = err;
-        // Don't retry client 4xx errors
-        if (err instanceof DataPlatformError && err.status >= 400 && err.status < 500) {
+        // Don't retry client 4xx errors or invalid non-JSON payloads
+        if (
+          err instanceof DataPlatformError &&
+          ((err.status >= 400 && err.status < 500) || err.code === "INVALID_JSON_RESPONSE")
+        ) {
           throw err;
         }
         if (attempt < effectiveRetries) {
-          await new Promise((r) => setTimeout(r, backoffMs * Math.pow(2, attempt)));
+          const jitterMs = Math.floor(Math.random() * 50);
+          await new Promise((r) => setTimeout(r, backoffMs * Math.pow(2, attempt) + jitterMs));
         }
       }
     }
@@ -223,6 +255,8 @@ export class EnterpriseDataPlatform {
 
     // Cookie-only session: the server sets the HttpOnly cookie and returns
     // no token in the body, so there is nothing to store client-side.
+    // Clear any cached data from a previous account/session.
+    dataCache.clear();
     return res;
   }
 
