@@ -149,12 +149,27 @@ export const CadetDashboardOverview: React.FC<CadetDashboardOverviewProps> = ({
         />
         <div className="relative flex flex-col gap-6 p-6 sm:p-7 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4 sm:gap-5">
-            <img
-              src={cadetProfile.photoUrl}
-              alt={`Portrait of ${cadetProfile.fullName}`}
-              className="h-20 w-20 shrink-0 rounded-2xl border border-inverse-border object-cover shadow-md"
-              loading="lazy"
-            />
+            {cadetProfile.photoUrl ? (
+              <img
+                src={cadetProfile.photoUrl}
+                alt={`Portrait of ${cadetProfile.fullName}`}
+                className="h-20 w-20 shrink-0 rounded-2xl border border-inverse-border object-cover shadow-md"
+                loading="lazy"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="h-20 w-20 shrink-0 rounded-2xl border border-inverse-border bg-gradient-to-br from-blue-600 to-indigo-700 text-white text-xl font-black flex items-center justify-center shadow-md"
+              >
+                {cadetProfile.fullName
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() || "")
+                  .join("") || "NC"}
+              </div>
+            )}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="rounded-full bg-primary-on-inverse/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-primary-on-inverse">

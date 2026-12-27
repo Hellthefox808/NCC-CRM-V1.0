@@ -28,11 +28,26 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
       <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
           <div className="flex items-center space-x-4">
-            <img
-              src={cadetProfile.photoUrl}
-              alt={cadetProfile.fullName}
-              className="w-20 h-20 rounded-2xl object-cover border-2 border-blue-500 shadow-md"
-            />
+            {cadetProfile.photoUrl ? (
+              <img
+                src={cadetProfile.photoUrl}
+                alt={cadetProfile.fullName}
+                className="w-20 h-20 rounded-2xl object-cover border-2 border-blue-500 shadow-md"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white text-xl font-black flex items-center justify-center border-2 border-blue-500 shadow-md shrink-0"
+              >
+                {cadetProfile.fullName
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() || "")
+                  .join("") || "NC"}
+              </div>
+            )}
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-2xl font-black text-zinc-900">{cadetProfile.fullName}</h2>

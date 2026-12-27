@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security or Privacy Vulnerability
+    url: https://github.com/Hellthefox808/NCC-CRM-V1.0/blob/main/SECURITY.md
+    about: Please do NOT open public issues for security vulnerabilities or leaked PII. Follow SECURITY.md disclosure steps.
+  - name: Architecture & Developer Documentation
+    url: https://github.com/Hellthefox808/NCC-CRM-V1.0/blob/main/docs/PROJECT-CONTEXT.md
+    about: Consult architecture diagrams, auth flows, database schemas, and runbooks before opening an issue.

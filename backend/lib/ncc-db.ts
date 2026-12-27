@@ -183,10 +183,41 @@ export function mapNotification(row: CadetRow) {
   };
 }
 
-export function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
+/** Standard security headers applied to every JSON API response. */
+export const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Content-Security-Policy":
+    "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';",
+};
+
+/** HSTS header, only emitted over HTTPS in production. */
+export function hstsHeader(maxAgeSeconds = 6 * 30 * 24 * 60 * 60): string {
+  return `max-age=${maxAgeSeconds}; includeSubDomains`;
+}
+
+/** Builds a JSON API response with standard security headers applied by default. */
+export function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+  request?: Request,
+) {
+  const isSecure = request
+    ? request.url.startsWith("https:")
+    : process.env.NODE_ENV === "production";
+  const responseHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...SECURITY_HEADERS,
+    ...headers,
+  };
+  if (isSecure) {
+    responseHeaders["Strict-Transport-Security"] = hstsHeader();
+  }
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...headers },
+    headers: responseHeaders,
   });
 }
 

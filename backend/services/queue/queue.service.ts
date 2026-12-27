@@ -130,82 +130,94 @@ export async function processPendingEmailJobs(): Promise<number> {
 
         let sendResult: { success: boolean; messageId?: string; error?: string };
 
+        const rawPayload =
+          job.payload && typeof job.payload === "object"
+            ? (job.payload as Record<string, unknown>)
+            : {};
+        const mailPayload = {
+          ...rawPayload,
+          recipient:
+            typeof rawPayload.recipient === "string" && rawPayload.recipient.trim()
+              ? rawPayload.recipient
+              : job.recipient,
+        };
+
         try {
           switch (job.job_type) {
             case "sendOtp":
-              sendResult = await mailer.sendOtp(job.payload as unknown as SendOtpPayload);
+              sendResult = await mailer.sendOtp(mailPayload as unknown as SendOtpPayload);
               break;
             case "sendApplicationAcknowledgement":
               sendResult = await mailer.sendApplicationAcknowledgement(
-                job.payload as unknown as SendApplicationAcknowledgementPayload,
+                mailPayload as unknown as SendApplicationAcknowledgementPayload,
               );
               break;
             case "sendApplicationApproved":
               sendResult = await mailer.sendApplicationApproved(
-                job.payload as unknown as SendApplicationApprovedPayload,
+                mailPayload as unknown as SendApplicationApprovedPayload,
               );
               break;
             case "sendApplicationRejected":
               sendResult = await mailer.sendApplicationRejected(
-                job.payload as unknown as SendApplicationRejectedPayload,
+                mailPayload as unknown as SendApplicationRejectedPayload,
               );
               break;
             case "sendCorrectionRequired":
               sendResult = await mailer.sendCorrectionRequired(
-                job.payload as unknown as SendCorrectionRequiredPayload,
+                mailPayload as unknown as SendCorrectionRequiredPayload,
               );
               break;
             case "sendOnboardingWelcome":
               sendResult = await mailer.sendOnboardingWelcome(
-                job.payload as unknown as SendOnboardingWelcomePayload,
+                mailPayload as unknown as SendOnboardingWelcomePayload,
               );
               break;
             case "sendWelcomeEmail":
               sendResult = await mailer.sendWelcomeEmail(
-                job.payload as unknown as SendWelcomeEmailPayload,
+                mailPayload as unknown as SendWelcomeEmailPayload,
               );
               break;
             case "sendEnrollmentStatus":
               sendResult = await mailer.sendEnrollmentStatus(
-                job.payload as unknown as SendEnrollmentStatusPayload,
+                mailPayload as unknown as SendEnrollmentStatusPayload,
               );
               break;
             case "sendCalendarInvitation":
               sendResult = await mailer.sendCalendarInvitation(
-                job.payload as unknown as SendCalendarInvitationPayload,
+                mailPayload as unknown as SendCalendarInvitationPayload,
               );
               break;
             case "sendEventCreated":
               sendResult = await mailer.sendEventCreated(
-                job.payload as unknown as SendEventCreatedPayload,
+                mailPayload as unknown as SendEventCreatedPayload,
               );
               break;
             case "sendEventUpdated":
               sendResult = await mailer.sendEventUpdated(
-                job.payload as unknown as SendEventUpdatedPayload,
+                mailPayload as unknown as SendEventUpdatedPayload,
               );
               break;
             case "sendEventCancelled":
               sendResult = await mailer.sendEventCancelled(
-                job.payload as unknown as SendEventCancelledPayload,
+                mailPayload as unknown as SendEventCancelledPayload,
               );
               break;
             case "sendReminder":
-              sendResult = await mailer.sendReminder(job.payload as unknown as SendReminderPayload);
+              sendResult = await mailer.sendReminder(mailPayload as unknown as SendReminderPayload);
               break;
             case "sendImportantNotice":
               sendResult = await mailer.sendImportantNotice(
-                job.payload as unknown as SendImportantNoticePayload,
+                mailPayload as unknown as SendImportantNoticePayload,
               );
               break;
             case "sendAttendanceAlert":
               sendResult = await mailer.sendAttendanceAlert(
-                job.payload as unknown as SendAttendanceAlertPayload,
+                mailPayload as unknown as SendAttendanceAlertPayload,
               );
               break;
             case "sendPasswordReset":
               sendResult = await mailer.sendPasswordReset(
-                job.payload as unknown as SendPasswordResetPayload,
+                mailPayload as unknown as SendPasswordResetPayload,
               );
               break;
             default:

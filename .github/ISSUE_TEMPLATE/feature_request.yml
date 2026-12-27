@@ -1,0 +1,43 @@
+name: Feature / Enhancement Request
+description: Propose an improvement to the 19 Jharkhand Battalion NCC Command Centre or Cadet Portal
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Platform Layer
+      options:
+        - Frontend UI / Design System
+        - API Routes (TanStack / Nitro)
+        - Auth, OTP & Onboarding
+        - Email Follow-Ups & Notifications
+        - Officer Command Centre CRM
+        - Cadet Portal
+        - Testing & QA
+        - Documentation & DX
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Operational Need / Problem Statement
+      description: What operational workflow or technical limitation does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Outline the intended UX, API contract, or schema behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Measurable conditions and verification checks required for completion.
+      placeholder: |
+        - [ ] Validation schema enforces inputs with Zod
+        - [ ] Unit tests added in backend/tests/
+        - [ ] Responsive verified at 390px and 1440px

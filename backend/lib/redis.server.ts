@@ -63,7 +63,8 @@ async function getUpstashClient() {
 
   if (!upstashInstance) {
     try {
-      const upstashMod = (await import("@upstash/redis" as string)) as {
+      const upstashPkg = ["@upstash", "redis"].join("/");
+      const upstashMod = (await import(/* @vite-ignore */ upstashPkg)) as {
         Redis: new (opts: { url: string; token: string }) => RedisLike;
       };
       upstashInstance = new upstashMod.Redis({ url, token });
@@ -74,7 +75,8 @@ async function getUpstashClient() {
           const res = await fetch(`${url}/get/${encodeURIComponent(key)}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          const data = await res.json();
+          if (!res.ok) throw new Error(`Upstash GET HTTP ${res.status}`);
+          const data = (await res.json()) as { result?: unknown };
           return data.result;
         },
         async set(key: string, value: string, opts?: { ex?: number }) {
@@ -85,28 +87,32 @@ async function getUpstashClient() {
               headers: { Authorization: `Bearer ${token}` },
             },
           );
-          const data = await res.json();
+          if (!res.ok) throw new Error(`Upstash SET HTTP ${res.status}`);
+          const data = (await res.json()) as { result?: unknown };
           return data.result === "OK";
         },
         async incr(key: string) {
           const res = await fetch(`${url}/incr/${encodeURIComponent(key)}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          const data = await res.json();
+          if (!res.ok) throw new Error(`Upstash INCR HTTP ${res.status}`);
+          const data = (await res.json()) as { result?: unknown };
           return data.result;
         },
         async expire(key: string, seconds: number) {
           const res = await fetch(`${url}/expire/${encodeURIComponent(key)}/${seconds}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          const data = await res.json();
+          if (!res.ok) throw new Error(`Upstash EXPIRE HTTP ${res.status}`);
+          const data = (await res.json()) as { result?: unknown };
           return data.result === 1;
         },
         async del(key: string) {
           const res = await fetch(`${url}/del/${encodeURIComponent(key)}`, {
             headers: { Authorization: `Bearer ${token}` },
           });
-          const data = await res.json();
+          if (!res.ok) throw new Error(`Upstash DEL HTTP ${res.status}`);
+          const data = (await res.json()) as { result?: unknown };
           return data.result;
         },
       };
@@ -121,7 +127,8 @@ async function getIoRedisClient() {
 
   if (!ioredisInstance) {
     try {
-      const ioredisMod = (await import("ioredis" as string)) as {
+      const ioredisPkg = ["io", "redis"].join("");
+      const ioredisMod = (await import(/* @vite-ignore */ ioredisPkg)) as {
         default: new (url: string, opts: Record<string, unknown>) => RedisLike;
       };
       const client = new ioredisMod.default(redisUrl, {
@@ -228,20 +235,24 @@ export async function redisIncr(key: string, ttlSeconds?: number): Promise<numbe
   try {
     const upstash = await getUpstashClient();
     if (upstash) {
-      const count = await upstash.incr(key);
+      const raw = await upstash.incr(key);
+      const count = Number(raw);
+      if (!Number.isFinite(count)) throw new Error("Invalid Upstash INCR response");
       if (count === 1 && ttlSeconds && ttlSeconds > 0) {
         await upstash.expire(key, ttlSeconds);
       }
-      return Number(count);
+      return count;
     }
 
     const ioClient = await getIoRedisClient();
     if (ioClient && ioClient.status === "ready") {
-      const count = await ioClient.incr(key);
+      const raw = await ioClient.incr(key);
+      const count = Number(raw);
+      if (!Number.isFinite(count)) throw new Error("Invalid Redis INCR response");
       if (count === 1 && ttlSeconds && ttlSeconds > 0) {
         await ioClient.expire(key, ttlSeconds);
       }
-      return Number(count);
+      return count;
     }
   } catch (err) {
     console.warn("[Redis Incr Warning] Falling back to memory store:", err);

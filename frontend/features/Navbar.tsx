@@ -108,11 +108,12 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="w-full bg-background/80 backdrop-blur-xl border-b border-border shadow-sm">
         <div className="w-full max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-6">
           {/* Left: Crest & Elite Unit Branding */}
-          <div
-            className="flex min-w-0 items-center gap-3.5 cursor-pointer group"
-
+          <button
+            type="button"
+            className="flex min-w-0 items-center gap-3.5 cursor-pointer group bg-transparent border-0 p-0 text-left"
             onClick={() => handleNavClick("home")}
             id="nav-logo-brand"
+            aria-label="19 Jharkhand Battalion NCC Home"
           >
             {/* Overlapping crest cluster */}
             <div className="flex -space-x-2 shrink-0">
@@ -163,7 +164,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </p>
               </div>
             </div>
-          </div>
+          </button>
 
           {/* Center: Segmented navigation — Synced Active Tab & Keyline Dividers */}
           <nav className="hidden xl:flex shrink-0 items-center rounded-full border border-border bg-secondary/80 p-1 shadow-2xs">
@@ -245,10 +246,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
 
                 <button
+                  type="button"
                   onClick={onLogout}
                   className="p-2 rounded-xl text-muted-foreground hover:text-foreground bg-card hover:bg-secondary border border-border transition-colors cursor-pointer"
                   id="nav-logout-btn"
                   title="Logout"
+                  aria-label="Logout"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -327,9 +330,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               Apply
             </button>
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-xl text-foreground bg-card hover:bg-secondary border border-border"
               id="mobile-menu-toggle-btn"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -383,15 +389,48 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Search className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Status</span>
               </button>
-              <button
-                onClick={() => handleNavClick("signup")}
-                className="py-2.5 px-2 bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] sm:text-xs font-semibold rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-xs"
-                id="mobile-nav-portal-btn"
-              >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Portal</span>
-              </button>
+              {isLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={() => handleNavClick(currentUserType === "admin" ? "admin" : "cadet")}
+                  className="py-2.5 px-2 bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] sm:text-xs font-semibold rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-xs"
+                  id="mobile-nav-portal-btn"
+                >
+                  {currentUserType === "admin" ? (
+                    <Award className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {currentUserType === "admin" ? "Officer" : "Dashboard"}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleNavClick("signup")}
+                  className="py-2.5 px-2 bg-primary hover:bg-primary/90 text-primary-foreground text-[11px] sm:text-xs font-semibold rounded-xl flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-xs"
+                  id="mobile-nav-portal-btn"
+                >
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Portal</span>
+                </button>
+              )}
             </div>
+            {isLoggedIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full mt-2 py-2.5 px-3 bg-destructive/10 hover:bg-destructive/15 text-destructive text-xs font-semibold rounded-xl border border-destructive/20 flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                id="mobile-nav-logout-btn"
+              >
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
+                <span>Logout Session</span>
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

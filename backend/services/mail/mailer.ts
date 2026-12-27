@@ -75,15 +75,30 @@ class MailerService {
     return this.transporter;
   }
 
-  /** Generic send email wrapper with safety checks. */
+  /** Generic send email wrapper with recipient validation and safety checks. */
   public async sendMail(options: MailOptions): Promise<MailSendResult> {
     try {
+      const recipients = Array.isArray(options.to) ? options.to : [options.to];
+      const validRecipients = recipients
+        .map((r) => (typeof r === "string" ? r.trim() : ""))
+        .filter((r) => {
+          const lower = r.toLowerCase();
+          return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower) && !lower.endsWith(".invalid");
+        });
+      if (validRecipients.length === 0) {
+        return {
+          success: false,
+          error: "Valid recipient email address is required.",
+        };
+      }
+      const normalizedTo = Array.isArray(options.to) ? validRecipients : validRecipients[0];
+
       const from = process.env.SMTP_FROM || `"19 JHR BN NCC" <noreply@ncc-sbu.in>`;
       const replyTo = options.replyTo || process.env.SMTP_REPLY_TO || "support@ncc-sbu.in";
 
       if (!process.env.SMTP_USER && process.env.NODE_ENV !== "production") {
         logger.info(
-          `[Dev Mailer Suppressed Dispatch] To: ${options.to} | Subject: ${options.subject}`,
+          `[Dev Mailer Suppressed Dispatch] To: ${normalizedTo} | Subject: ${options.subject}`,
         );
         return {
           success: true,
@@ -94,7 +109,7 @@ class MailerService {
       const transporter = this.getTransporter();
       const info = await transporter.sendMail({
         from,
-        to: options.to,
+        to: normalizedTo,
         subject: options.subject,
         html: options.html,
         text: options.text,
@@ -121,7 +136,7 @@ class MailerService {
     const { html, text } = renderOtpEmail(payload);
     return this.sendMail({
       to: payload.recipient,
-      subject: `[19 JHR BN NCC] Your Security Verification Code: ${payload.otpCode}`,
+      subject: `[19 JHR BN NCC] Your Security Verification Code`,
       html,
       text,
     });

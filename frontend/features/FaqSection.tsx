@@ -148,7 +148,7 @@ const FAQ_DATA: FaqItem[] = [
     categoryLabel: "Training & Camps",
     question: "How can I track my enrollment application status online?",
     answer:
-      "Click the 'Track Application' button on the navigation bar or home page and enter your 12-digit Application ID (e.g., SBU-NCC-2026-XXXX) or SBU Roll Number. You will see real-time updates (Pending Review, Verified, Physical Test Scheduled, or Enrolled) and can print your official Form 1 slip.",
+      "Click the 'Track Application' button on the navigation bar or home page and enter your Application ID (e.g., SBU-NCC-2026-XXXX) or SBU Roll Number. You will see real-time updates (Pending Review, Verified, Physical Test Scheduled, or Enrolled) and can print your official Form 1 slip.",
     highlights: [
       "Instant Online Status Check",
       "Download Official Form 1 Slip",

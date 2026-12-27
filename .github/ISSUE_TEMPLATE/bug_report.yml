@@ -1,0 +1,69 @@
+name: Bug Report
+description: Report a bug or regression in the 19 JHR BN NCC Portal (never include real cadet PII or Aadhaar numbers)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Privacy Notice:** Do **not** include real cadet Aadhaar numbers, bank accounts, passwords, session tokens, or private phone numbers in public GitHub issues. Use synthetic test placeholders only.
+  - type: dropdown
+    id: subsystem
+    attributes:
+      label: Affected Subsystem
+      description: Which part of the platform is affected?
+      options:
+        - Frontend UI & Accessibility
+        - Authentication, OTP & Activation
+        - Form 1 Enrollment & Status Tracking
+        - Email Follow-Ups & Queue Worker
+        - Officer Command Centre / Admin Dashboard
+        - Cadet Portal & Onboarding
+        - Real-Time Chat / Socket.IO
+        - Database / Supabase / Prisma
+        - Docker / CI/CD Infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: Clear and concise summary of what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Exact route, API payload, or user flow to trigger the issue.
+      placeholder: |
+        1. Navigate to /forgot-password
+        2. Submit synthetic identifier ...
+        3. Observe error response ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: viewport
+    attributes:
+      label: Environment / Viewport
+      options:
+        - Desktop (1440x900)
+        - Laptop (1280x800)
+        - Tablet (768x1024)
+        - Mobile (390x844)
+        - API / Backend Runtime (Node.js 22)
+        - Docker / Production Build
+  - type: checkboxes
+    id: pii_confirm
+    attributes:
+      label: Security & Privacy Confirmation
+      options:
+        - label: I confirm this report contains zero real Aadhaar numbers, credentials, tokens, or personal data.
+          required: true

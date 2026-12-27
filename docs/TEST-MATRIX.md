@@ -77,6 +77,7 @@ This document tracks all unit, integration, security, and build verification tes
 - `maskPublicRecord()`: Verifies PII stripping for public tracking endpoints.
 - `sanitizePostgrestQuery()`: Verifies SQL/filter injection prevention.
 - `loginRequestSchema`: Enforces minimum 8-character password requirement.
+- `json()`: Applies standard security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`, `Strict-Transport-Security`) to every API JSON response globally.
 
 ### Suite 9: Multi-Channel Dispatch & 18-Digit Application Number Unit Tests
 

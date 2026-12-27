@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { maskPublicRecord, sanitizePostgrestQuery, mapToCadetRecord } from "../lib/ncc-db.ts";
+import {
+  maskPublicRecord,
+  sanitizePostgrestQuery,
+  mapToCadetRecord,
+  json,
+  SECURITY_HEADERS,
+} from "../lib/ncc-db.ts";
 import { bearer, requireOfficer, requireCadetSession } from "../lib/cadet-registry.server.ts";
 import { checkRateLimit, resetRateLimit } from "../lib/rate-limiter.server.ts";
 import { getCorsOrigin, ALLOWED_ORIGINS } from "../../src/server.ts";
@@ -260,5 +266,59 @@ describe("Security & Authorization Unit Tests", () => {
       false,
     );
     assert.equal(existsSync(path.join(repoRoot, "frontend/hooks/useSocket.ts")), false);
+  });
+
+  it("json() applies standard security headers to every API response", () => {
+    const res = json(
+      { success: true },
+      200,
+      undefined,
+      new Request("https://localhost/api/v1/cadets"),
+    );
+
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(res.headers.get("X-Frame-Options"), "DENY");
+    assert.equal(res.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin");
+    const csp = res.headers.get("Content-Security-Policy");
+    assert.ok(csp, "Content-Security-Policy header must be present");
+    assert.ok(csp.includes("frame-ancestors 'none'"), "CSP must block framing");
+    assert.ok(csp.includes("object-src 'none'"), "CSP must block plugins");
+    assert.equal(
+      res.headers.get("Strict-Transport-Security"),
+      "max-age=15552000; includeSubDomains",
+    );
+  });
+
+  it("SECURITY_HEADERS constant exports expected header values", () => {
+    assert.equal(SECURITY_HEADERS["X-Content-Type-Options"], "nosniff");
+    assert.equal(SECURITY_HEADERS["X-Frame-Options"], "DENY");
+    assert.equal(SECURITY_HEADERS["Referrer-Policy"], "strict-origin-when-cross-origin");
+    assert.ok(typeof SECURITY_HEADERS["Content-Security-Policy"] === "string");
+  });
+
+  it("json() omits HSTS on non-secure requests outside production", () => {
+    const origEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    try {
+      const res = json(
+        { success: true },
+        200,
+        undefined,
+        new Request("http://localhost/api/v1/cadets"),
+      );
+      assert.equal(res.headers.get("Strict-Transport-Security"), null);
+    } finally {
+      process.env.NODE_ENV = origEnv;
+    }
+  });
+
+  it("json() allows route-level headers to override security headers", () => {
+    const res = json(
+      { success: true },
+      200,
+      { "X-Content-Type-Options": "text/plain" },
+      new Request("https://localhost/api/v1/cadets"),
+    );
+    assert.equal(res.headers.get("X-Content-Type-Options"), "text/plain");
   });
 });
