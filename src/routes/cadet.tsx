@@ -30,7 +30,22 @@ function CadetRoute() {
   const navigate = useNavigate();
 
   if (shell.isLoggedIn && shell.currentUserType === "cadet") {
-    return <CadetDashboard onLogout={() => void shell.signOut()} />;
+    const cadetName =
+      typeof shell.currentUser?.name === "string" ? shell.currentUser.name.trim() : undefined;
+    const cadetEmail =
+      typeof shell.currentUser?.email === "string" ? shell.currentUser.email.trim() : undefined;
+    const cadetRegId =
+      typeof shell.currentUser?.enrollmentId === "string"
+        ? shell.currentUser.enrollmentId.trim()
+        : undefined;
+    return (
+      <CadetDashboard
+        onLogout={() => void shell.signOut()}
+        cadetDisplayName={cadetName}
+        cadetEmail={cadetEmail}
+        cadetEnrollmentId={cadetRegId}
+      />
+    );
   }
 
   return (

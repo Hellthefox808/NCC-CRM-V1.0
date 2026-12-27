@@ -525,10 +525,76 @@ export class EnterpriseDataPlatform {
   }
 
   /**
-   * Download Nominal Roll Excel File
+   * Download Nominal Roll CSV File (historical endpoint name retained for compat)
    */
   static getExportExcelUrl(): string {
     return `${this.BASE_URL}/export-excel`;
+  }
+
+  /**
+   * Fetch persisted parade attendance records & summary.
+   */
+  static async getAttendanceRecords(
+    params: {
+      cadetId?: string;
+      date?: string;
+      session?: string;
+    } = {},
+  ): Promise<
+    ApiResponse<{
+      records: Array<{
+        id: string;
+        cadetId: string;
+        date: string;
+        session: string;
+        status: "present" | "absent" | "leave";
+        remarks: string;
+        markedBy: string;
+      }>;
+      count: number;
+      summary: {
+        total: number;
+        present: number;
+        absent: number;
+        leave: number;
+        percentage: number;
+      };
+    }>
+  > {
+    const qs = new URLSearchParams();
+    if (params.cadetId) qs.set("cadetId", params.cadetId);
+    if (params.date) qs.set("date", params.date);
+    if (params.session) qs.set("session", params.session);
+    const query = qs.toString();
+    return this.request(`/attendance${query ? `?${query}` : ""}`);
+  }
+
+  /**
+   * Officer-only: save parade attendance marks for a date + session.
+   */
+  static async markAttendance(payload: {
+    date: string;
+    session?: string;
+    entries: Array<{ cadetId: string; status: "present" | "absent" | "leave"; remarks?: string }>;
+  }): Promise<ApiResponse<{ records: unknown[]; count: number }>> {
+    return this.request("/attendance", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /**
+   * Build URL for filtered parade attendance CSV export.
+   */
+  static getAttendanceExportUrl(
+    params: { cadetId?: string; date?: string; session?: string } = {},
+  ): string {
+    const qs = new URLSearchParams();
+    if (params.cadetId) qs.set("cadetId", params.cadetId);
+    if (params.date) qs.set("date", params.date);
+    if (params.session) qs.set("session", params.session);
+    const query = qs.toString();
+    return `${this.BASE_URL}/attendance/export${query ? `?${query}` : ""}`;
   }
 
   /**

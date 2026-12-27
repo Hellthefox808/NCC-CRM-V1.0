@@ -18,6 +18,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import confetti from "canvas-confetti";
+import { normalizeOnboardingPayload } from "@backend/lib/onboarding-contract";
 import {
   EnterpriseDataPlatform,
   type OnboardingProgressData,
@@ -62,10 +63,11 @@ export const CadetOnboardingCard: React.FC<CadetOnboardingCardProps> = ({
       setLoading(true);
       setErrorMessage(null);
       const res = await EnterpriseDataPlatform.getOnboardingProgress(cadetId);
-      if (res.success && res.data) {
-        setData(res.data);
-        onStatusChange?.(res.data.isComplete);
-        if (res.data.isComplete) {
+      const normalized = res.success ? normalizeOnboardingPayload(res.data) : null;
+      if (normalized) {
+        setData(normalized);
+        onStatusChange?.(normalized.isComplete);
+        if (normalized.isComplete) {
           setExpanded(false); // collapse if already complete
         }
       } else {
@@ -107,10 +109,11 @@ export const CadetOnboardingCard: React.FC<CadetOnboardingCardProps> = ({
         cadetId: data?.cadetId || cadetId,
       });
 
-      if (res.success && res.data) {
-        setData(res.data);
-        onStatusChange?.(res.data.isComplete);
-        if (res.data.isComplete) {
+      const normalized = res.success ? normalizeOnboardingPayload(res.data) : null;
+      if (normalized) {
+        setData(normalized);
+        onStatusChange?.(normalized.isComplete);
+        if (normalized.isComplete) {
           confetti({
             particleCount: 100,
             spread: 70,

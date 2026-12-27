@@ -1,7 +1,8 @@
 # NCC Platform — Database Schema & Data Model
 
-**Engine**: Supabase / PostgreSQL  
-**Data Access**: `getAdmin()` privileged server client
+**Engine**: Supabase / PostgreSQL (Prisma, MongoDB, and Socket.IO were removed in PR #30 `elite-hardening-e2e`)
+**Data Access**: `getAdmin()` privileged server client (`@supabase/supabase-js`, bounded timeout via `SUPABASE_FETCH_TIMEOUT_MS`)
+**Optional Cache / Rate-Limit Tier**: L1 LRU (`MAX_MEMORY_ITEMS = 5000`) + optional L2 Redis (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` → `REDIS_URL` → in-process fallback)
 
 ---
 
@@ -102,6 +103,20 @@ All migrations are located in `supabase/migrations/` and execute sequentially an
 8. `20260811100000_cadet_lifecycle_activation_onboarding.sql`: Account activation token tables and scrypt constraints.
 9. `20260811120000_bucket_tokenisation_storage_security.sql`: Upload capability tokens and storage security.
 10. `20260811130000_intrusion_detection_system.sql`: Intrusion detection rules, scoring, and telemetry.
+11. `20260812000000_communication_hub.sql`: Battalion messaging conversations, memberships, messages, reactions, and polls.
+12. `20261218120000_elite_hardening.sql`: Adds `app_credentials.role` (`cadet`|`officer`|`admin`), `leaves`, `discipline_records`, `cadet_attendance` (`status IN ('present','absent','leave')`, unique `(cadet_enrollment_id, attendance_date, session)`), `notification_reads`, `activity_photos` verification status, `audit_logs.actor_role`, and deny-by-default RLS (`service_role` only).
+
+### Retired Integrations (PR #30 `elite-hardening-e2e`)
+
+- **Prisma ORM**: Removed (`prisma/schema.prisma`, `prisma.config.ts`, `@prisma/*` deleted). Supabase SQL migrations under `supabase/migrations/` are the sole schema authority.
+- **MongoDB Atlas**: Removed (`scripts/init-mongodb.mjs`, `mongodb.server.ts`, `mongodb` package deleted).
+- **Socket.IO**: Removed. Messaging and notices use authenticated HTTP endpoints with explicit refresh/polling.
+
+### Table-Level Ownership & Environment Verification
+
+- **Authoritative persistent store**: Supabase PostgreSQL (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`). Local `.env` files hold placeholders only; hosted connectivity requires live credentials and applying migration `12` after promoting officer roles in `app_credentials`.
+- **Optional L2 cache**: Redis (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `REDIS_URL`). Core workflows degrade to bounded in-memory LRU when unset; authoritative records are never stored exclusively in memory or cache.
+- **Private object storage**: Supabase Storage bucket (`ACTIVITY_PHOTOS_BUCKET`). Uploads return `503` honestly when unset.
 
 ---
 

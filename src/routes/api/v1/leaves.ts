@@ -6,15 +6,7 @@ import {
   resolveCadetScope,
   updateLeaveStatus,
 } from "@backend/lib/ncc-db";
-import { extractClientIp } from "@backend/lib/validation.schemas";
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isValidIsoDate(value: string): boolean {
-  if (!DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
+import { extractClientIp, isValidIsoDate } from "@backend/lib/validation.schemas";
 
 export const Route = createFileRoute("/api/v1/leaves")({
   server: {

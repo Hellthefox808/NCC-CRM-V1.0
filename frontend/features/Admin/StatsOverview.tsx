@@ -49,11 +49,13 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center space-x-2 glass-pill px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider text-blue-200 border border-white/15">
-              <Shield className="w-3.5 h-3.5 text-blue-400" />
-              <span>19 Jharkhand Battalion NCC</span>
-              <span className="text-zinc-500">•</span>
-              <span className="text-amber-300 font-extrabold">ANO HQ</span>
+            <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 glass-pill px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider text-blue-200 border border-white/15">
+              <Shield className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <span>19 JHR BN NCC</span>
+              <span className="text-zinc-500" aria-hidden="true">
+                •
+              </span>
+              <span className="text-amber-300 font-extrabold whitespace-nowrap">ANO HQ</span>
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">

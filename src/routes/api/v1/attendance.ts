@@ -7,17 +7,16 @@ import {
   summarizeAttendance,
   type AttendanceStatus,
 } from "@backend/lib/ncc-db";
-import { extractClientIp } from "@backend/lib/validation.schemas";
+import { extractClientIp, isValidIsoDate } from "@backend/lib/validation.schemas";
 
 /**
  * Cadet parade attendance.
- * GET  — officer: unit view (optional ?cadetId=&date=); cadet: own only,
+ * GET  — officer: unit view (optional ?cadetId=&date=&session=); cadet: own only,
  *        fail-closed when the session is not linked to a cadet record.
  * POST — officer only. Body: { date, session?, entries: [{cadetId, status,
  *        remarks?}] } with status present|absent|leave. Re-marking the same
  *        cadet+date+session upserts.
  */
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const STATUSES: AttendanceStatus[] = ["present", "absent", "leave"];
 
 export const Route = createFileRoute("/api/v1/attendance")({
@@ -29,14 +28,19 @@ export const Route = createFileRoute("/api/v1/attendance")({
         const url = new URL(request.url);
         const requestedCadetId = url.searchParams.get("cadetId")?.trim() || undefined;
         const date = url.searchParams.get("date")?.trim() || undefined;
-        if (date && !DATE_RE.test(date)) {
-          return json({ success: false, error: "date must be YYYY-MM-DD." }, 400);
+        const sessionFilter = url.searchParams.get("session")?.trim() || undefined;
+        if (date && !isValidIsoDate(date)) {
+          return json({ success: false, error: "date must be a valid YYYY-MM-DD value." }, 400);
         }
 
         const officerGate = await requireOfficer(request);
         if (officerGate.ok) {
           try {
-            const records = await listCadetAttendance({ cadetId: requestedCadetId, date });
+            let records = await listCadetAttendance({ cadetId: requestedCadetId, date });
+            if (sessionFilter) {
+              const target = sessionFilter.toLowerCase();
+              records = records.filter((r) => r.session.toLowerCase() === target);
+            }
             return json({
               success: true,
               data: { records, count: records.length, summary: summarizeAttendance(records) },
@@ -62,7 +66,11 @@ export const Route = createFileRoute("/api/v1/attendance")({
           );
         }
         try {
-          const records = await listCadetAttendance({ cadetId: scope.cadetId, date });
+          let records = await listCadetAttendance({ cadetId: scope.cadetId, date });
+          if (sessionFilter) {
+            const target = sessionFilter.toLowerCase();
+            records = records.filter((r) => r.session.toLowerCase() === target);
+          }
           return json({
             success: true,
             data: { records, count: records.length, summary: summarizeAttendance(records) },
@@ -85,8 +93,8 @@ export const Route = createFileRoute("/api/v1/attendance")({
             : "parade";
         const rawEntries = Array.isArray(body.entries) ? body.entries : [];
 
-        if (!DATE_RE.test(date)) {
-          return json({ success: false, error: "date (YYYY-MM-DD) is required." }, 400);
+        if (!isValidIsoDate(date)) {
+          return json({ success: false, error: "Valid date (YYYY-MM-DD) is required." }, 400);
         }
         if (rawEntries.length === 0 || rawEntries.length > 500) {
           return json(

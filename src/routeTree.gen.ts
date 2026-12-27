@@ -36,6 +36,7 @@ import { Route as ApiV1NotificationsRouteImport } from './routes/api/v1/notifica
 import { Route as ApiV1OnboardingRouteImport } from './routes/api/v1/onboarding'
 import { Route as ApiV1PhotosRouteImport } from './routes/api/v1/photos'
 import { Route as ApiV1StaffAttendanceRouteImport } from './routes/api/v1/staff-attendance'
+import { Route as ApiV1AttendanceExportRouteImport } from './routes/api/v1/attendance.export'
 import { Route as ApiV1AuthActivateRouteImport } from './routes/api/v1/auth/activate'
 import { Route as ApiV1AuthForgotPasswordRouteImport } from './routes/api/v1/auth/forgot-password'
 import { Route as ApiV1AuthLoginRouteImport } from './routes/api/v1/auth/login'
@@ -204,6 +205,11 @@ const ApiV1StaffAttendanceRoute = ApiV1StaffAttendanceRouteImport.update({
   id: '/api/v1/staff-attendance',
   path: '/api/v1/staff-attendance',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AttendanceExportRoute = ApiV1AttendanceExportRouteImport.update({
+  id: '/export',
+  path: '/export',
+  getParentRoute: () => ApiV1AttendanceRoute,
 } as any)
 const ApiV1AuthActivateRoute = ApiV1AuthActivateRouteImport.update({
   id: '/api/v1/auth/activate',
@@ -401,7 +407,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
-  '/api/v1/attendance': typeof ApiV1AttendanceRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRouteWithChildren
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -415,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/onboarding': typeof ApiV1OnboardingRouteWithChildren
   '/api/v1/photos': typeof ApiV1PhotosRoute
   '/api/v1/staff-attendance': typeof ApiV1StaffAttendanceRoute
+  '/api/v1/attendance/export': typeof ApiV1AttendanceExportRoute
   '/api/v1/auth/activate': typeof ApiV1AuthActivateRoute
   '/api/v1/auth/forgot-password': typeof ApiV1AuthForgotPasswordRoute
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -463,7 +470,7 @@ export interface FileRoutesByTo {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
-  '/api/v1/attendance': typeof ApiV1AttendanceRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRouteWithChildren
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -477,6 +484,7 @@ export interface FileRoutesByTo {
   '/api/v1/onboarding': typeof ApiV1OnboardingRouteWithChildren
   '/api/v1/photos': typeof ApiV1PhotosRoute
   '/api/v1/staff-attendance': typeof ApiV1StaffAttendanceRoute
+  '/api/v1/attendance/export': typeof ApiV1AttendanceExportRoute
   '/api/v1/auth/activate': typeof ApiV1AuthActivateRoute
   '/api/v1/auth/forgot-password': typeof ApiV1AuthForgotPasswordRoute
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -526,7 +534,7 @@ export interface FileRoutesById {
   '/api/v1/activities': typeof ApiV1ActivitiesRoute
   '/api/v1/ai-chat': typeof ApiV1AiChatRoute
   '/api/v1/annual-plans': typeof ApiV1AnnualPlansRoute
-  '/api/v1/attendance': typeof ApiV1AttendanceRoute
+  '/api/v1/attendance': typeof ApiV1AttendanceRouteWithChildren
   '/api/v1/audit': typeof ApiV1AuditRoute
   '/api/v1/cadets': typeof ApiV1CadetsRouteWithChildren
   '/api/v1/calendar': typeof ApiV1CalendarRouteWithChildren
@@ -540,6 +548,7 @@ export interface FileRoutesById {
   '/api/v1/onboarding': typeof ApiV1OnboardingRouteWithChildren
   '/api/v1/photos': typeof ApiV1PhotosRoute
   '/api/v1/staff-attendance': typeof ApiV1StaffAttendanceRoute
+  '/api/v1/attendance/export': typeof ApiV1AttendanceExportRoute
   '/api/v1/auth/activate': typeof ApiV1AuthActivateRoute
   '/api/v1/auth/forgot-password': typeof ApiV1AuthForgotPasswordRoute
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -604,6 +613,7 @@ export interface FileRouteTypes {
     | '/api/v1/onboarding'
     | '/api/v1/photos'
     | '/api/v1/staff-attendance'
+    | '/api/v1/attendance/export'
     | '/api/v1/auth/activate'
     | '/api/v1/auth/forgot-password'
     | '/api/v1/auth/login'
@@ -666,6 +676,7 @@ export interface FileRouteTypes {
     | '/api/v1/onboarding'
     | '/api/v1/photos'
     | '/api/v1/staff-attendance'
+    | '/api/v1/attendance/export'
     | '/api/v1/auth/activate'
     | '/api/v1/auth/forgot-password'
     | '/api/v1/auth/login'
@@ -728,6 +739,7 @@ export interface FileRouteTypes {
     | '/api/v1/onboarding'
     | '/api/v1/photos'
     | '/api/v1/staff-attendance'
+    | '/api/v1/attendance/export'
     | '/api/v1/auth/activate'
     | '/api/v1/auth/forgot-password'
     | '/api/v1/auth/login'
@@ -777,7 +789,7 @@ export interface RootRouteChildren {
   ApiV1ActivitiesRoute: typeof ApiV1ActivitiesRoute
   ApiV1AiChatRoute: typeof ApiV1AiChatRoute
   ApiV1AnnualPlansRoute: typeof ApiV1AnnualPlansRoute
-  ApiV1AttendanceRoute: typeof ApiV1AttendanceRoute
+  ApiV1AttendanceRoute: typeof ApiV1AttendanceRouteWithChildren
   ApiV1AuditRoute: typeof ApiV1AuditRoute
   ApiV1CadetsRoute: typeof ApiV1CadetsRouteWithChildren
   ApiV1CalendarRoute: typeof ApiV1CalendarRouteWithChildren
@@ -998,6 +1010,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/staff-attendance'
       preLoaderRoute: typeof ApiV1StaffAttendanceRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/attendance/export': {
+      id: '/api/v1/attendance/export'
+      path: '/export'
+      fullPath: '/api/v1/attendance/export'
+      preLoaderRoute: typeof ApiV1AttendanceExportRouteImport
+      parentRoute: typeof ApiV1AttendanceRoute
     }
     '/api/v1/auth/activate': {
       id: '/api/v1/auth/activate'
@@ -1233,6 +1252,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiV1AttendanceRouteChildren {
+  ApiV1AttendanceExportRoute: typeof ApiV1AttendanceExportRoute
+}
+
+const ApiV1AttendanceRouteChildren: ApiV1AttendanceRouteChildren = {
+  ApiV1AttendanceExportRoute: ApiV1AttendanceExportRoute,
+}
+
+const ApiV1AttendanceRouteWithChildren = ApiV1AttendanceRoute._addFileChildren(
+  ApiV1AttendanceRouteChildren,
+)
+
 interface ApiV1CadetsRouteChildren {
   ApiV1CadetsMeRoute: typeof ApiV1CadetsMeRoute
 }
@@ -1396,7 +1427,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1ActivitiesRoute: ApiV1ActivitiesRoute,
   ApiV1AiChatRoute: ApiV1AiChatRoute,
   ApiV1AnnualPlansRoute: ApiV1AnnualPlansRoute,
-  ApiV1AttendanceRoute: ApiV1AttendanceRoute,
+  ApiV1AttendanceRoute: ApiV1AttendanceRouteWithChildren,
   ApiV1AuditRoute: ApiV1AuditRoute,
   ApiV1CadetsRoute: ApiV1CadetsRouteWithChildren,
   ApiV1CalendarRoute: ApiV1CalendarRouteWithChildren,

@@ -1,7 +1,7 @@
 # NCC CRM V1.0 — Release Verification & Engineering Evidence
 
 **Branch:** `feat/sync-all-in-elite-hardening` (ahead of `main` `de23368` and exact PR #30 tree `3c2721f`)
-**Release Status:** **NOT PRODUCTION-READY** — local unit, E2E (dev + prod via in-process fake PostgREST), build, audit, and synthetic production-server checks pass, but live hosted Supabase/Redis connectivity, hosted Supabase happy-path E2E, multi-engine browser screenshots, and public Git-history PII purge remain unverified/pending owner action.
+**Release Status:** **NOT PRODUCTION-READY** — local unit (`260/260`), E2E (`31/31` dev & prod via in-process fake PostgREST), production build, security audit (`0` vulnerabilities), and dual-engine Chromium + Edge 6-viewport visual checks (`60/60`, `0px` overflow, `0` uncaught exceptions, `0` ErrorBoundary hits) all pass, while live hosted Supabase/Redis/SMTP connectivity, hosted DB happy-path E2E, and public Git-history PII purge remain unverified/pending owner action.
 
 ---
 
@@ -17,6 +17,8 @@
 | `README` hosted URL health check | Not probed against live production host (outside local scope; no hosted deploy performed). | **untested** | Host check deferred to authorized deploy window |
 | `NODE_ENV=development` local build bug (newly caught) | Local `.env` sets `NODE_ENV=development`. Running `npm run build` without `NODE_ENV=production` emits `jsxDEV` calls in `.output/server/_ssr/*`, crashing `GET /` with `500 TypeError: import_jsx_dev_runtime.jsxDEV is not a function` when booted with `NODE_ENV=production`. Rebuilding with `NODE_ENV=production` fixed all SSR pages cleanly. | **passed** (with `NODE_ENV=production`) | Re-tested live via `npm run test:e2e:prod` |
 | Stale cached sessions surviving password reset (caught by new E2E suite) | `e2e/full-journeys.test.ts` exposed `GET /api/v1/auth/me` returning `200` after `POST /api/v1/auth/set-password` deleted `app_sessions` rows, because the 300s L1/L2 session cache (`ncc:session:<sha256>`) was not evicted; `POST /api/v1/auth/otp/verify` password reset also skipped revoking sessions. Added `sessionCacheKeyFromHash()` + shared `revokeSessionsForAccount()` deleting rows (`ilike` on `email` / `cadet_enrollment_id`) and evicting every deleted token hash across L1/L2 caches in both routes. | **passed** | `e2e/full-journeys.test.ts` (`401` + `0` rows in `app_sessions`) in both dev and prod |
+| `/cadet` `TypeError: r.checklist.map is not a function` runtime crash (caught by headless Chrome screenshot review) | `/api/v1/onboarding` and `/api/v1/onboarding/$step` returned an object `checklist: { profileCompleted, ... }`, while `dataPlatform.ts` and `CadetOnboardingCard.tsx` expected an array `OnboardingStepDetail[]`. Extracted canonical `backend/lib/onboarding-contract.ts` (`buildOnboardingPayload` + defensive `normalizeOnboardingPayload`) and aligned both routes + client component. | **passed** | `backend/tests/attendance-export.test.ts`, `e2e/full-journeys.test.ts`, and `VISUAL_AUDIT_PASS` (60/60) |
+| Nested `.dark` `.panel` white-on-white contrast bug & `390px` admin header clip (caught visually) | Tailwind v4 `@theme inline` kept `--color-card` evaluated at `:root` (`oklch(1 0 0)`), leaving `.panel` white inside nested `.dark` containers. Switched `@utility panel`, `surface-inverse`, `body`, and `:focus-visible` to raw `var(--card)` / `var(--border)` / `var(--inverse)` tokens and added `min-w-0` + `truncate` on `AdminDashboard.tsx` header. | **passed** | Re-verified live in `cadet-1440.png` and `admin-390.png` + `VISUAL_AUDIT_PASS` (60/60) |
 
 ---
 
@@ -95,15 +97,14 @@ Built with `NODE_ENV=production npm run build` and started with synthetic env (`
 | `npm run scan:pii` | `scan-pii: clean` | **passed** |
 | `npm run typecheck` | Exit `0` (0 errors) | **passed** |
 | `npm run lint` | Exit `0` (0 errors, 0 warnings) | **passed** |
-| `npm test` | `253 tests, 86 suites, 253 pass, 0 fail` (`2770.9829ms`) | **passed** |
-| `npm run test:e2e` (dev, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`35653.3282ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
-| `NODE_ENV=production npm run build` | Exit `0` (client `1.10s`, SSR `1.04s`, Nitro `557ms`) | **passed** |
-| `npm run test:e2e:prod` (prod `.output/server/index.mjs`, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`22869.6738ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
-| `node scratch/prod-smoke.mjs` | `PROD_SMOKE_PASS` (prior build `9c80922`; superseded by `npm run test:e2e:prod` `29/29`) | **passed** |
+| `npm test` | `260 tests, 89 suites, 260 pass, 0 fail` (`2484.4121ms`) | **passed** |
+| `npm run test:e2e` (dev, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`35710.9029ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`, incl. `/api/v1/attendance/export` & `/api/v1/onboarding` array contract) | **passed** |
+| `NODE_ENV=production npm run build` | Exit `0` (client `1.08s`, Nitro `495ms`; `index-*.js` `654.63 kB` / `192.99 kB` gzip) | **passed** |
+| `npm run test:e2e:prod` (prod `.output/server/index.mjs`, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`22694.1947ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
+| `npm run test:visual` (`chromium` + `edge`, 6 viewports `360/390/768/1024/1440/1920`) | `VISUAL_AUDIT_PASS: 60 checks`, `Max horizontal overflow: 0px`, `Uncaught exceptions: 0`, `0` ErrorBoundary hits | **passed** |
 | `git diff --check` | Exit `0` | **passed** |
 | `npm run prisma:validate` / `prisma:generate` | Scripts removed with Prisma in PR #30 | **blocked (retired)** |
 | Hosted Supabase E2E happy paths | In-process `fake-postgrest.ts` covers HTTP journeys locally; live/disposable Supabase with `20261218120000_elite_hardening.sql` still unverified | **untested** |
-| Playwright 5-viewport / 2-engine screenshots (`360/390/768/1024/1440`) | Playwright browser suite not installed in repo; visual checks deferred | **untested** |
 | `git push` / PR creation | `github.com` unreachable via DNS64-only hotspot; `gh` not authenticated | **blocked** |
 
 ---
@@ -113,15 +114,14 @@ Built with `NODE_ENV=production npm run build` and started with synthetic env (`
 1. **Public Git History PII:** GitHub reports `Hellthefox808/NCC-CRM-V1.0` is `private: False`. Working tree is clean (`scan-pii: clean`), but prior history contains real roster data — execute `docs/PII_PURGE_RUNBOOK.md` after owner/Lovable sign-off.
 2. **Officer Role Migration Gate:** Applying `supabase/migrations/20261218120000_elite_hardening.sql` defaults `app_credentials.role` to `'cadet'`. Officers must be promoted via SQL before deploying.
 3. **Local Build Pitfall:** Always run local production builds with `NODE_ENV=production npm run build` while `.env` contains `NODE_ENV=development` (otherwise Vite compiles JSX with `jsxDEV`).
-4. **Hardcoded Sample Profile / Task State in `CadetDashboard.tsx`:** `CadetDashboard.tsx` still displays initial sample `cadetProfile` placeholders while unlinked (until `registerState === "linked"`) and local-only `tasks` checklist items; keep replacing with honest empty states once the register linking workflow is exercised against a seeded DB.
+4. **Minor UI Polish Follow-Up:** On `CadetDashboardOverview.tsx`, the `"Physical status"` metric tile badge reads `"RECORDED"` whenever `isRegisterLinked` is `true`, even if `fitnessStatus === "Not recorded"`. Local checklist `tasks` in `CadetDashboard.tsx` remain client-side until backed by a unit-tasks table.
 5. **Rollback:** All commits are local forward commits on `feat/sync-all-in-elite-hardening`. To return to prior refs: `git checkout main` (`de23368`), `git checkout elite-hardening-e2e` (`3c2721f`), or `git checkout backup/local-wip-20261227` (`6f6985d`).
 
 ---
 
 ## 8. Separately Scoped Follow-Up Backlog (Post-Core Stabilization)
 
-1. Unify `PATCH /api/v1/enrollments/status` with `POST /api/v1/ano/applications/$id/approve` so `Enrolled` cannot bypass account activation provisioning.
-2. Add filtered parade-attendance session lifecycle (`Unmarked`, `Present`, `Absent`, `Leave`, `Official Duty`, draft/finalize/lock/audited corrections) and dedicated `/api/v1/attendance/export` CSV route.
-3. Split monolithic `AdminDashboard.tsx` (3,200+ lines), `CadetDashboard.tsx` (1,190+ lines), and `Enrollment.tsx` by workflow after live Playwright regression tests cover all 7 core journeys.
-4. Return JSON `404` envelope for unknown `/api/v1/*` paths instead of SSR HTML NotFound page.
-5. Offline parade drafts, configurable B/C certificate readiness rules, camp nominations, kit inventory tracking, and bilingual (Hindi/English) order acknowledgements.
+1. Unify `PATCH /api/v1/enrollments/status` with `POST /api/v1/ano/applications/$id/approve` so `Enrolled` cannot bypass account activation provisioning (raw `"APPROVED"` is already blocked from generic `PATCH`).
+2. Add DB-level draft / finalize / lock / audited-correction columns to `cadet_attendance` (session marking with `Unmarked`/`Present`/`Absent`/`Leave`/`Official Duty`, batch/date/session filters, persistence, and `/api/v1/attendance/export` CSV are already shipped).
+3. Continue splitting monolithic `AdminDashboard.tsx` (3,100+ lines), `CadetDashboard.tsx` (1,200+ lines), and `Enrollment.tsx` by workflow (`AttendanceGridPanel.tsx` and `attendanceHelpers.ts` are already extracted).
+4. Add a `tasks` persistence table, tighten `Physical status` badge condition on `CadetDashboardOverview.tsx`, and consider offline parade drafts, configurable B/C certificate readiness rules, camp nominations, kit inventory tracking, and bilingual (Hindi/English) order acknowledgements.

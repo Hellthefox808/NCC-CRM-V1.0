@@ -42,6 +42,9 @@ import {
 
 interface CadetDashboardProps {
   onLogout?: () => void;
+  cadetDisplayName?: string;
+  cadetEmail?: string;
+  cadetEnrollmentId?: string;
 }
 
 export type CadetTab =
@@ -58,7 +61,12 @@ export type CadetTab =
   | "leave"
   | "settings";
 
-export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
+export const CadetDashboard: React.FC<CadetDashboardProps> = ({
+  onLogout,
+  cadetDisplayName,
+  cadetEmail,
+  cadetEnrollmentId,
+}) => {
   // Navigation active tab
   const [activeTab, setActiveTab] = useState<CadetTab>("dashboard");
 
@@ -73,59 +81,59 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Cadet Personal Profile Data (Cadet view)
+  // Cadet Personal Profile Data — starts from authenticated session identity
+  // with honest placeholders until /api/v1/cadets/me returns a linked record.
   const [cadetProfile, setCadetProfile] = useState({
-    fullName: "Aman Kumar Sharma",
-    rank: "Lance Corporal (L/Cpl)",
-    regNo: "JHR/26/SD/19/204801",
-    sbuRollNo: "SBU25BTECH042",
-    sbuCourse: "B.Tech Computer Science & Engineering",
-    sbuYear: "2nd Year (4th Semester)",
-    gender: "SD (Male)",
+    fullName: cadetDisplayName || "SBU Cadet",
+    rank: "Cadet",
+    regNo: cadetEnrollmentId || "Pending Allocation",
+    sbuRollNo: "—",
+    sbuCourse: "—",
+    sbuYear: "—",
+    gender: "—",
     unit: "19 Jharkhand Battalion NCC, Ranchi",
     coy: "Sarala Birla University Sub-Unit",
     groupHQ: "NCC Group HQ, Ranchi",
     directorate: "Bihar & Jharkhand Directorate",
-    joiningYear: "2025",
-    batch: "Batch II (2nd Year)",
-    bloodGroup: "O+",
-    dob: "2004-08-15",
-    mobile: "+91 98765 43210",
-    email: "aman.sharma2025@sbu.ac.in",
-    fatherName: "Rajesh Kumar Sharma",
-    motherName: "Sunita Sharma",
-    parentMobile: "+91 98765 00000",
-    parentOccupation: "Central Govt Service",
-    address: "Qtr No. C-14, Harmu Housing Colony, Ranchi, Jharkhand - 834002",
-    emergencyContactName: "Rajesh Kumar Sharma (Father)",
-    emergencyContactPhone: "+91 98765 00000",
+    joiningYear: "—",
+    batch: "Unlinked",
+    bloodGroup: "—",
+    dob: "—",
+    mobile: "—",
+    email: cadetEmail || "—",
+    fatherName: "—",
+    motherName: "—",
+    parentMobile: "—",
+    parentOccupation: "—",
+    address: "—",
+    emergencyContactName: "—",
+    emergencyContactPhone: "—",
     // Physical & Medical
-    heightCm: "175",
-    weightKg: "68",
-    bmi: "22.2 (Normal)",
-    chestCm: "82 cm (Unexpanded) / 88 cm (Expanded)",
-    fitnessStatus: "PASSED (1600m in 5m 45s)",
-    medicalRemarks: "Fit for High Altitude & Advanced Camps",
+    heightCm: "—",
+    weightKg: "—",
+    bmi: "—",
+    chestCm: "—",
+    fitnessStatus: "Not recorded",
+    medicalRemarks: "—",
     // Uniform Sizes
-    beretSize: "6.75",
-    shirtSize: "40",
-    trouserWaist: "32",
-    bootSize: "8 DMS",
+    beretSize: "—",
+    shirtSize: "—",
+    trouserWaist: "—",
+    bootSize: "—",
     hackleColor: "Red & Navy Blue",
-    // Documents Verification
-    aadhaarVerified: true,
-    bankPassbookVerified: true,
-    collegeIdVerified: true,
-    medicalCertVerified: true,
-    parentConsentVerified: true,
+    // Documents Verification (false until register confirms linked status)
+    aadhaarVerified: false,
+    bankPassbookVerified: false,
+    collegeIdVerified: false,
+    medicalCertVerified: false,
+    parentConsentVerified: false,
     // Bank & DBT Details
-    bankName: "State Bank of India (SBI)",
-    accountNo: "••••••••4819",
-    ifscCode: "SBIN0001234",
-    dbtStatus: "Linked & Verified (Active)",
-    // Photo
-    photoUrl:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
+    bankName: "—",
+    accountNo: "—",
+    ifscCode: "—",
+    dbtStatus: "Pending register link",
+    // Photo (initials fallback renders when empty)
+    photoUrl: "",
   });
 
   // Authoritative particulars from unit register
@@ -820,6 +828,7 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
               tasks={tasks}
               toggleTask={toggleTask}
               notifications={notifications}
+              isRegisterLinked={registerState === "linked"}
               setActiveTab={(tab) => setActiveTab(tab as CadetTab)}
               setShowIdCardModal={setShowIdCardModal}
             />

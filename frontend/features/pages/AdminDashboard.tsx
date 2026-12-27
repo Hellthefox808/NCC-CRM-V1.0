@@ -6,6 +6,7 @@ import { StatsOverview } from "@frontend/features/Admin/StatsOverview";
 import { RecentRegistrations } from "@frontend/features/Admin/RecentRegistrations";
 import { NotificationBroadcaster } from "@frontend/features/Admin/NotificationBroadcaster";
 import { AttackSurfaceManager } from "@frontend/features/Admin/AttackSurfaceManager";
+import { AttendanceGridPanel } from "@frontend/features/Admin/AttendanceGridPanel";
 import { EnterpriseDataPlatform, LeaveRecordItem } from "@backend/services/dataPlatform";
 import {
   AlertTriangle,
@@ -52,6 +53,8 @@ import { CadetRecord } from "@/types";
 interface AdminDashboardProps {
   onOpenPrintableSlip: (record: CadetRecord) => void;
   onLogout?: () => void;
+  officerDisplayName?: string;
+  officerUserId?: string;
 }
 
 // Sub-types for Officer Portal Modules
@@ -155,6 +158,8 @@ const PIPELINE_STAGES: Array<{
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenPrintableSlip,
   onLogout,
+  officerDisplayName = "Associate NCC Officer (ANO)",
+  officerUserId = "officer_ano",
 }) => {
   // Navigation active module state
   const [activeTab, setActiveTab] = useState<
@@ -246,11 +251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [attendanceDate, setAttendanceDate] = useState<string>(
     new Date().toISOString().split("T")[0],
   );
-  const [selectedAttendanceBatch, setSelectedAttendanceBatch] =
-    useState<string>("Batch I (3rd Year)");
-  const [attendanceRecords, setAttendanceRecords] = useState<
-    Record<string, "P" | "A" | "L" | "OD">
-  >({});
+  const [selectedAttendanceBatch, setSelectedAttendanceBatch] = useState<string>("All");
 
   // Classes & Activities Schedule
   const [classes, setClasses] = useState<ClassScheduleItem[]>([]);
@@ -258,7 +259,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newClassForm, setNewClassForm] = useState({
     title: "",
     topic: "",
-    instructor: "Capt. Dr. Animesh Roy (ANO)",
+    instructor: officerDisplayName,
     date: new Date().toISOString().split("T")[0],
     time: "06:30 AM - 08:00 AM",
     venue: "SBU Parade Ground",
@@ -291,12 +292,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const enrollRes = await EnterpriseDataPlatform.getEnrollments();
       if (enrollRes.success && enrollRes.data?.enrollments) {
         setEnrollments(enrollRes.data.enrollments);
-        // Initialize default attendance map from enrollments
-        const initialAttendance: Record<string, "P" | "A" | "L" | "OD"> = {};
-        enrollRes.data.enrollments.forEach((cadet) => {
-          initialAttendance[cadet.id] = "P";
-        });
-        setAttendanceRecords(initialAttendance);
       }
 
       // 2. Fetch Broadcasts / Notifications
@@ -373,7 +368,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         id: leaveId,
         status,
         remarks: remark,
-        officerName: "Capt. Dr. Animesh Roy (ANO)",
+        officerName: officerDisplayName,
       });
 
       if (res.success) {
@@ -721,11 +716,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <header className="glass-panel border-b border-white/10 sticky top-0 z-40 backdrop-blur-xl shadow-lg">
         <div className="w-full px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
           {/* Left: Brand & Sidebar Toggle */}
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer hidden md:flex items-center justify-center"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer hidden md:flex items-center justify-center shrink-0"
               aria-label={
                 sidebarCollapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"
               }
@@ -738,28 +733,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer md:hidden"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer md:hidden shrink-0"
               aria-label="Open navigation menu"
               aria-expanded={mobileSidebarOpen}
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-3 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-linear-to-br from-blue-600 to-indigo-700 p-0.5 border border-white/20 shrink-0 flex items-center justify-center shadow-lg shadow-blue-500/20">
                 <Shield className="w-5 h-5 text-white" />
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h1 className="text-sm sm:text-base font-black tracking-tight leading-tight text-white">
+              <div className="min-w-0">
+                <div className="flex items-center space-x-2 min-w-0">
+                  <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight text-white truncate">
                     19 JHR BN NCC • Officer Command Portal
                   </h1>
-                  <span className="glass-pill text-blue-300 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider hidden sm:inline-block border border-blue-400/30">
+                  <span className="glass-pill text-blue-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider hidden sm:inline-block border border-blue-400/30 shrink-0">
                     ANO HQ • SBU
                   </span>
                 </div>
-                <p className="text-[11px] text-zinc-400 font-medium">
-                  Regimental Cadre Administration & Live Database Engine
+                <p className="text-[11px] text-zinc-400 font-medium truncate">
+                  Regimental Cadre Administration &amp; Live Database Engine
                 </p>
               </div>
             </div>
@@ -1998,168 +1993,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* TAB 6: ATTENDANCE CRM GRID */}
           {activeTab === "attendance" && (
-            <div className="space-y-6">
-              <div className="glass-panel rounded-2xl border border-white/10 p-6 shadow-xl space-y-4">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
-                  <div>
-                    <h2 className="text-2xl font-black text-white">
-                      Daily & Monthly Parade Attendance CRM
-                    </h2>
-                    <p className="text-xs text-zinc-400">
-                      Live regimental roll marking with percentage tracking and Excel export
-                    </p>
-                  </div>
-
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => {
-                        const allPresent: Record<string, "P" | "A" | "L" | "OD"> = {};
-                        enrollments.forEach((c) => (allPresent[c.id] = "P"));
-                        setAttendanceRecords(allPresent);
-                        showToast("Marked all cadets as Present (P) for " + attendanceDate);
-                      }}
-                      className="px-3.5 py-2 bg-emerald-600/30 border border-emerald-500/40 hover:bg-emerald-600/50 text-emerald-300 rounded-xl text-xs font-bold shadow-sm cursor-pointer transition-all hover:scale-105"
-                    >
-                      Mark All Present
-                    </button>
-                    <button
-                      onClick={handleDownloadExcel}
-                      className="px-3.5 py-2 glass-pill text-blue-300 border border-blue-500/30 rounded-xl text-xs font-bold shadow-sm cursor-pointer hover:bg-white/10 transition-all hover:scale-105"
-                    >
-                      Export Grid
-                    </button>
-                  </div>
-                </div>
-
-                {/* Attendance Date & Batch Selector */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 glass-panel p-4 rounded-xl border border-white/10">
-                  <div>
-                    <label className="text-xs font-black text-zinc-300 uppercase">
-                      Parade Date
-                    </label>
-                    <input
-                      type="date"
-                      value={attendanceDate}
-                      onChange={(e) => setAttendanceDate(e.target.value)}
-                      className="w-full mt-1 px-3 py-2 glass-input rounded-xl text-xs font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-black text-zinc-300 uppercase">
-                      Batch Selection
-                    </label>
-                    <select
-                      value={selectedAttendanceBatch}
-                      onChange={(e) => setSelectedAttendanceBatch(e.target.value)}
-                      className="w-full mt-1 px-3 py-2 glass-input rounded-xl text-xs font-bold"
-                    >
-                      <option value="Batch I (3rd Year)" className="bg-[#0b1329] text-white">
-                        Batch I (3rd Year 'C' Cert)
-                      </option>
-                      <option value="Batch II (2nd Year)" className="bg-[#0b1329] text-white">
-                        Batch II (2nd Year 'B' Cert)
-                      </option>
-                      <option value="Batch III (1st Year)" className="bg-[#0b1329] text-white">
-                        Batch III (1st Year Probationers)
-                      </option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Attendance Marking Grid */}
-                <div className="overflow-x-auto border border-white/10 rounded-2xl glass-panel">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-white/5 text-zinc-300 font-black uppercase border-b border-white/10">
-                      <tr>
-                        <th className="py-3 px-4">Cadet ID</th>
-                        <th className="py-3 px-4">Cadet Name</th>
-                        <th className="py-3 px-4">Wing</th>
-                        <th className="py-3 px-4">Course</th>
-                        <th className="py-3 px-4">Parade Status ({attendanceDate})</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {enrollments.map((cadet) => {
-                        const status = attendanceRecords[cadet.id] || "P";
-                        return (
-                          <tr key={cadet.id} className="hover:bg-white/5 transition-colors">
-                            <td className="py-3 px-4 font-mono font-bold text-zinc-400">
-                              {cadet.id}
-                            </td>
-                            <td className="py-3 px-4 font-black text-white">{cadet.fullName}</td>
-                            <td className="py-3 px-4 font-bold text-blue-300">{cadet.gender}</td>
-                            <td className="py-3 px-4 text-zinc-300">{cadet.sbuCourse}</td>
-                            <td className="py-3 px-4">
-                              <div className="inline-flex space-x-1 glass-panel p-1 rounded-xl border border-white/10">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAttendanceRecords({ ...attendanceRecords, [cadet.id]: "P" })
-                                  }
-                                  className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition-all ${
-                                    status === "P"
-                                      ? "bg-emerald-600 text-white shadow-md"
-                                      : "text-zinc-400 hover:text-white"
-                                  }`}
-                                >
-                                  P (Present)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAttendanceRecords({ ...attendanceRecords, [cadet.id]: "A" })
-                                  }
-                                  className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition-all ${
-                                    status === "A"
-                                      ? "bg-red-600 text-white shadow-md"
-                                      : "text-zinc-400 hover:text-white"
-                                  }`}
-                                >
-                                  A (Absent)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAttendanceRecords({ ...attendanceRecords, [cadet.id]: "L" })
-                                  }
-                                  className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition-all ${
-                                    status === "L"
-                                      ? "bg-amber-600 text-white shadow-md"
-                                      : "text-zinc-400 hover:text-white"
-                                  }`}
-                                >
-                                  L (Late)
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAttendanceRecords({ ...attendanceRecords, [cadet.id]: "OD" })
-                                  }
-                                  className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition-all ${
-                                    status === "OD"
-                                      ? "bg-blue-600 text-white shadow-md"
-                                      : "text-zinc-400 hover:text-white"
-                                  }`}
-                                >
-                                  OD (Camp Duty)
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {enrollments.length === 0 && (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-zinc-400">
-                            No enrolled cadets found to mark attendance.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <AttendanceGridPanel
+              enrollments={enrollments}
+              attendanceDate={attendanceDate}
+              setAttendanceDate={setAttendanceDate}
+              selectedBatch={selectedAttendanceBatch}
+              setSelectedBatch={setSelectedAttendanceBatch}
+              showToast={showToast}
+            />
           )}
 
           {/* TAB 7: DISCIPLINE & AWARDS */}
@@ -2329,7 +2170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div className="glass-panel p-6 rounded-2xl border border-white/10 space-y-3 text-xs text-zinc-300">
                   <p>
-                    <strong className="text-white">Officer Name:</strong> Capt. Dr. Animesh Roy
+                    <strong className="text-white">Officer Account:</strong> {officerDisplayName}
                   </p>
                   <p>
                     <strong className="text-white">Designation:</strong> Associate NCC Officer (ANO)
@@ -2556,8 +2397,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="h-[calc(100vh-10rem)] min-h-[650px] w-full">
               <CommunicationHub
                 currentUser={{
-                  id: "officer_ano",
-                  name: "Capt. Dr. Animesh Roy (ANO)",
+                  id: officerUserId,
+                  name: officerDisplayName,
                   role: "ADMIN",
                 }}
                 initialConversationId={initialChatConvId || undefined}

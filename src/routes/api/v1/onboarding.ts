@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { requireCadetSession } from "@backend/lib/cadet-registry.server";
+import { buildOnboardingPayload } from "@backend/lib/onboarding-contract";
 import {
   onboardingBatchSchema,
   validateRequestBody,
@@ -29,39 +30,6 @@ interface OnboardingProgressRecord {
 
 // In-memory fallback map for test/offline resilience
 const memoryOnboardingStore = new Map<string, OnboardingProgressRecord>();
-
-function getNextActionableStep(checklist: {
-  profileCompleted: boolean;
-  contactVerified: boolean;
-  documentsVerified: boolean;
-  declarationAccepted: boolean;
-  orientationCompleted: boolean;
-}): { step: string; title: string; route: string } | null {
-  if (!checklist.profileCompleted) {
-    return { step: "profile_completed", title: "Complete Personal Profile", route: "/profile" };
-  }
-  if (!checklist.contactVerified) {
-    return { step: "contact_verified", title: "Verify Contact (Email & Phone)", route: "/profile" };
-  }
-  if (!checklist.documentsVerified) {
-    return { step: "documents_verified", title: "Upload & Verify Documents", route: "/documents" };
-  }
-  if (!checklist.declarationAccepted) {
-    return {
-      step: "declaration_accepted",
-      title: "Accept NCC Cadet Declaration",
-      route: "/onboarding/declaration",
-    };
-  }
-  if (!checklist.orientationCompleted) {
-    return {
-      step: "orientation_completed",
-      title: "Complete Cadet Orientation",
-      route: "/onboarding/orientation",
-    };
-  }
-  return null;
-}
 
 export const Route = createFileRoute("/api/v1/onboarding")({
   server: {
@@ -113,72 +81,25 @@ export const Route = createFileRoute("/api/v1/onboarding")({
           const mem = memoryOnboardingStore.get(userId);
           const resolved = progress || mem;
 
-          const checklist = {
-            profileCompleted: resolved?.profile_completed ?? false,
-            contactVerified: resolved?.contact_verified ?? true,
-            documentsVerified: resolved?.documents_verified ?? true,
-            declarationAccepted: resolved?.declaration_accepted ?? false,
-            orientationCompleted: resolved?.orientation_completed ?? false,
-            onboardingCompleted: resolved?.onboarding_completed ?? false,
-          };
-
-          const items = [
-            checklist.profileCompleted,
-            checklist.contactVerified,
-            checklist.documentsVerified,
-            checklist.declarationAccepted,
-            checklist.orientationCompleted,
-          ];
-
-          const completedCount = items.filter(Boolean).length;
-          const progressPercent = Math.round((completedCount / items.length) * 100);
-          checklist.onboardingCompleted = completedCount === items.length;
-
           return json({
             success: true,
-            data: {
-              progressPercent,
-              completedCount,
-              totalSteps: items.length,
-              checklist,
-              nextStep: getNextActionableStep(checklist),
-              accountStatus:
-                user?.account_status ||
-                (checklist.onboardingCompleted ? "ACTIVE" : "PENDING_ONBOARDING"),
-            },
+            data: buildOnboardingPayload({
+              cadetId,
+              state: resolved,
+              accountStatus: user?.account_status,
+              updatedAt: resolved?.updated_at,
+            }),
           });
         } catch {
           // Graceful offline fallback
           const mem = memoryOnboardingStore.get(cadetId);
-          const checklist = {
-            profileCompleted: mem?.profile_completed ?? false,
-            contactVerified: mem?.contact_verified ?? true,
-            documentsVerified: mem?.documents_verified ?? true,
-            declarationAccepted: mem?.declaration_accepted ?? false,
-            orientationCompleted: mem?.orientation_completed ?? false,
-            onboardingCompleted: mem?.onboarding_completed ?? false,
-          };
-          const items = [
-            checklist.profileCompleted,
-            checklist.contactVerified,
-            checklist.documentsVerified,
-            checklist.declarationAccepted,
-            checklist.orientationCompleted,
-          ];
-          const completedCount = items.filter(Boolean).length;
-          const progressPercent = Math.round((completedCount / items.length) * 100);
-          checklist.onboardingCompleted = completedCount === items.length;
-
           return json({
             success: true,
-            data: {
-              progressPercent,
-              completedCount,
-              totalSteps: items.length,
-              checklist,
-              nextStep: getNextActionableStep(checklist),
-              accountStatus: checklist.onboardingCompleted ? "ACTIVE" : "PENDING_ONBOARDING",
-            },
+            data: buildOnboardingPayload({
+              cadetId,
+              state: mem,
+              updatedAt: mem?.updated_at,
+            }),
           });
         }
       },
@@ -329,38 +250,19 @@ export const Route = createFileRoute("/api/v1/onboarding")({
             metadata: { updatedSteps: Object.keys(steps), allDone },
           });
 
-          const items = [
-            updatedState.profile_completed,
-            updatedState.contact_verified,
-            updatedState.documents_verified,
-            updatedState.declaration_accepted,
-            updatedState.orientation_completed,
-          ];
-          const completedCount = items.filter(Boolean).length;
-          const progressPercent = Math.round((completedCount / items.length) * 100);
-
-          const checklist = {
-            profileCompleted: Boolean(updatedState.profile_completed),
-            contactVerified: Boolean(updatedState.contact_verified),
-            documentsVerified: Boolean(updatedState.documents_verified),
-            declarationAccepted: Boolean(updatedState.declaration_accepted),
-            orientationCompleted: Boolean(updatedState.orientation_completed),
-            onboardingCompleted: allDone,
-          };
+          const payload = buildOnboardingPayload({
+            cadetId,
+            state: updatedState as unknown as OnboardingProgressRecord,
+            accountStatus: allDone ? "ACTIVE" : user?.account_status || "PENDING_ONBOARDING",
+            updatedAt: String(updatedState.updated_at || new Date().toISOString()),
+          });
 
           return json({
             success: true,
             message: allDone
               ? "Congratulations! Onboarding completed and account activated."
               : "Onboarding progress updated.",
-            data: {
-              progressPercent,
-              completedCount,
-              totalSteps: items.length,
-              checklist,
-              nextStep: getNextActionableStep(checklist),
-              accountStatus: allDone ? "ACTIVE" : user?.account_status || "PENDING_ONBOARDING",
-            },
+            data: payload,
           });
         } catch (err: unknown) {
           const errorMessage = "Failed to update onboarding progress";

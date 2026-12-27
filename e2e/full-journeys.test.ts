@@ -438,6 +438,54 @@ describe("E2E journey: leaves, IDOR defense, attendance & export", () => {
     assert.equal(summary.total, 2);
     assert.equal(summary.present, 1);
     assert.equal(summary.leave, 1);
+
+    // Filtered attendance export returns CSV scoped by date & session
+    const officerCsvRes = await fetch(
+      `${app.baseUrl}/api/v1/attendance/export?date=2026-12-27&session=morning`,
+      { headers: { cookie: officerCookie } },
+    );
+    assert.equal(officerCsvRes.status, 200);
+    assert.ok((officerCsvRes.headers.get("content-type") || "").includes("text/csv"));
+    const officerCsv = await officerCsvRes.text();
+    assert.ok(officerCsv.includes(SYNTH_CADET_A_ID));
+    assert.ok(officerCsv.includes("morning"));
+    assert.ok(!officerCsv.includes("afternoon"), "session filter must exclude afternoon session");
+
+    // Cadet can export own attendance but never another cadet's (IDOR 403)
+    const cadetOwnCsv = await fetch(`${app.baseUrl}/api/v1/attendance/export`, {
+      headers: { cookie: cadetACookie },
+    });
+    assert.equal(cadetOwnCsv.status, 200);
+    const cadetIdorCsv = await app.api(
+      "GET",
+      `/api/v1/attendance/export?cadetId=${encodeURIComponent(SYNTH_CADET_B_ID)}`,
+      { cookie: cadetACookie },
+    );
+    assert.equal(cadetIdorCsv.status, 403);
+
+    // Invalid calendar date returns 400
+    const badExportDate = await app.api("GET", "/api/v1/attendance/export?date=2026-02-31", {
+      cookie: officerCookie,
+    });
+    assert.equal(badExportDate.status, 400);
+
+    // Cadet onboarding GET & PATCH return array-form checklist matching UI contract
+    const obGet = await app.api("GET", "/api/v1/onboarding", { cookie: cadetACookie });
+    assert.equal(obGet.status, 200, obGet.text);
+    const obData = obGet.json?.data as Record<string, unknown>;
+    assert.equal(Array.isArray(obData?.checklist), true, "onboarding checklist must be an array");
+    assert.equal(typeof obData?.progressPercentage, "number");
+
+    const obPatch = await app.api("PATCH", "/api/v1/onboarding/declaration_accepted", {
+      cookie: cadetACookie,
+      body: { completed: true },
+    });
+    assert.equal(obPatch.status, 200, obPatch.text);
+    const patchedChecklist = ((obPatch.json?.data as Record<string, unknown>)?.checklist || []) as Array<Record<string, unknown>>;
+    assert.equal(
+      patchedChecklist.find((s) => s.id === "declaration_accepted")?.completed,
+      true,
+    );
   });
 });
 

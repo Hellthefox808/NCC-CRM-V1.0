@@ -20,6 +20,7 @@
     "test": "node --import tsx --test backend/tests/*.test.ts",
     "test:e2e": "node --import tsx --test --test-concurrency=1 e2e/*.test.ts",
     "test:e2e:prod": "node -e \"process.env.E2E_MODE='prod'; const r=require('node:child_process').spawnSync(process.execPath,['--import','tsx','--test','--test-concurrency=1','e2e/*.test.ts'],{stdio:'inherit',env:process.env}); process.exit(r.status??1);\"",
+    "test:visual": "node --import tsx e2e/visual-audit.ts",
     "scan:pii": "node scripts/scan-pii.mjs"
   },
   "dependencies": {

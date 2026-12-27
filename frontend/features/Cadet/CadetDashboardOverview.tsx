@@ -50,6 +50,7 @@ interface CadetDashboardOverviewProps {
   tasks: CadetTaskItem[];
   toggleTask: (id: string) => void;
   notifications: CadetNotificationItem[];
+  isRegisterLinked?: boolean;
   setActiveTab: (tab: string) => void;
   setShowIdCardModal: (val: boolean) => void;
 }
@@ -133,11 +134,13 @@ export const CadetDashboardOverview: React.FC<CadetDashboardOverviewProps> = ({
   tasks,
   toggleTask,
   notifications,
+  isRegisterLinked = false,
   setActiveTab,
   setShowIdCardModal,
 }) => {
   const completed = tasks.filter((t) => t.completed).length;
   const taskProgress = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const totalParades = Number(attendanceSummary.totalParades ?? 0);
 
   return (
     <div className="space-y-6">
@@ -231,36 +234,70 @@ export const CadetDashboardOverview: React.FC<CadetDashboardOverviewProps> = ({
         <MetricTile
           label="Parade attendance"
           icon={<UserCheck className="h-4 w-4" />}
-          value={`${attendanceSummary.percentage}%`}
+          value={totalParades > 0 ? `${attendanceSummary.percentage}%` : "—"}
           status={{
-            text: Number(attendanceSummary.percentage) >= 75 ? "Eligible" : "Below bar",
-            tone: Number(attendanceSummary.percentage) >= 75 ? "success" : "warning",
+            text:
+              totalParades === 0
+                ? "No marks yet"
+                : Number(attendanceSummary.percentage) >= 75
+                  ? "Eligible"
+                  : "Below bar",
+            tone:
+              totalParades === 0
+                ? "info"
+                : Number(attendanceSummary.percentage) >= 75
+                  ? "success"
+                  : "warning",
           }}
-          progress={Number(attendanceSummary.percentage)}
-          progressFloor={75}
-          caption={`${attendanceSummary.attended} of ${attendanceSummary.totalParades} sessions attended · 75% required for certificate exams`}
+          progress={totalParades > 0 ? Number(attendanceSummary.percentage) : undefined}
+          progressFloor={totalParades > 0 ? 75 : undefined}
+          caption={
+            totalParades > 0
+              ? `${attendanceSummary.attended} of ${totalParades} sessions attended · 75% required for certificate exams`
+              : "Officer attendance marks will appear here once recorded."
+          }
         />
         <MetricTile
           label="Certificate & rank"
           icon={<Award className="h-4 w-4" />}
-          value="L/Cpl"
-          unit="'A' Cert · Alpha"
-          status={{ text: "'B' eligible", tone: "info" }}
-          caption="'A' Certificate graded Alpha · 2 unit awards on record"
+          value={cadetProfile.rank || "Cadet"}
+          unit={isRegisterLinked ? cadetProfile.batch : undefined}
+          status={{
+            text: isRegisterLinked ? "On roll" : "Unlinked",
+            tone: isRegisterLinked ? "info" : "warning",
+          }}
+          caption={
+            isRegisterLinked
+              ? `Regimental ID ${cadetProfile.regNo} · ${cadetProfile.coy}`
+              : "Link your account via the ANO office to verify rank and certificate eligibility."
+          }
         />
         <MetricTile
-          label="Camp nomination"
-          icon={<ShieldCheck className="h-4 w-4" />}
-          value="ATC Ranchi"
-          status={{ text: "Nominated", tone: "info" }}
-          caption="Reporting 15 Aug · Namkum Military Station, Ranchi"
+          label="Unit notices"
+          icon={<Bell className="h-4 w-4" />}
+          value={String(notifications.length)}
+          status={{
+            text:
+              notifications.filter((n) => n.unread).length > 0
+                ? `${notifications.filter((n) => n.unread).length} unread`
+                : "Up to date",
+            tone: notifications.filter((n) => n.unread).length > 0 ? "warning" : "success",
+          }}
+          caption="Official orders and updates published for your unit account"
         />
         <MetricTile
-          label="Physical fitness"
+          label="Physical status"
           icon={<Activity className="h-4 w-4" />}
-          value="100%"
-          status={{ text: "Passed", tone: "success" }}
-          caption="1600 m run in 5 m 45 s · Height 175 cm · Cleared for advanced camps"
+          value={cadetProfile.fitnessStatus || "Not recorded"}
+          status={{
+            text: isRegisterLinked ? "Recorded" : "Pending",
+            tone: isRegisterLinked ? "success" : "info",
+          }}
+          caption={
+            cadetProfile.heightCm !== "—" && cadetProfile.weightKg !== "—"
+              ? `Height ${cadetProfile.heightCm} cm · Weight ${cadetProfile.weightKg} kg`
+              : "Height and physical test metrics sync after induction review."
+          }
         />
       </section>
 
@@ -392,40 +429,32 @@ export const CadetDashboardOverview: React.FC<CadetDashboardOverviewProps> = ({
             </ul>
           </section>
 
-          {/* Activity timeline */}
+          {/* Recent verified notifications / activity */}
           <section className="panel space-y-4 p-5">
             <h3 className="font-display text-base font-semibold tracking-tight text-foreground">
               Recent activity
             </h3>
 
-            <ol className="relative space-y-5 border-l border-border pl-6">
-              {[
-                {
-                  tone: "bg-success",
-                  title: "Attended Squad Drill Parade (02 Aug 2026)",
-                  body: "Marked PRESENT, Grade A1 turnout — PI Staff B.S. Gurung",
-                },
-                {
-                  tone: "bg-primary",
-                  title: "Leave application approved (28 Jul 2026)",
-                  body: "College exam leave for 10–12 July cleared by the ANO office",
-                },
-                {
-                  tone: "bg-accent-brand",
-                  title: "Promoted to Lance Corporal (L/Cpl)",
-                  body: "Rank badge conferred by the Commanding Officer, 19 JHR BN NCC",
-                },
-              ].map((item) => (
-                <li key={item.title} className="relative">
-                  <span
-                    className={`absolute -left-7.5 top-1 h-3 w-3 rounded-full ring-4 ring-card ${item.tone}`}
-                    aria-hidden
-                  />
-                  <p className="text-xs font-semibold text-foreground">{item.title}</p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">{item.body}</p>
-                </li>
-              ))}
-            </ol>
+            {notifications.length > 0 ? (
+              <ol className="relative space-y-5 border-l border-border pl-6">
+                {notifications.slice(0, 4).map((item) => (
+                  <li key={item.id} className="relative">
+                    <span
+                      className="absolute -left-7.5 top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-card"
+                      aria-hidden
+                    />
+                    <p className="text-xs font-semibold text-foreground">{item.title}</p>
+                    <p className="text-[11px] leading-relaxed text-muted-foreground">
+                      {item.body || item.message || "Published by 19 JHR BN NCC"}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-xs text-muted-foreground rounded-xl border border-dashed border-border p-4 text-center">
+                No recorded parade activity or unit orders yet.
+              </p>
+            )}
           </section>
         </div>
 

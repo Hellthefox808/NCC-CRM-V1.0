@@ -88,7 +88,7 @@ const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
     actionLabel: "View Map Manual",
     actionType: "syllabus",
     dueDate: "Due Friday, 10:00 AM",
-    instructor: "Capt. Dr. Animesh Roy (ANO)",
+    instructor: "ANO Company Office (SBU Sub-Unit)",
   },
   {
     id: "N4",

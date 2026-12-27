@@ -30,10 +30,20 @@ function AdminRoute() {
   const navigate = useNavigate();
 
   if (shell.isLoggedIn && shell.currentUserType === "admin") {
+    const officerName =
+      typeof shell.currentUser?.name === "string" && shell.currentUser.name.trim()
+        ? shell.currentUser.name.trim()
+        : undefined;
+    const officerId =
+      typeof shell.currentUser?.id === "string" && shell.currentUser.id.trim()
+        ? shell.currentUser.id.trim()
+        : undefined;
     return (
       <AdminDashboard
         onOpenPrintableSlip={shell.setPrintableRecord}
         onLogout={() => void shell.signOut()}
+        officerDisplayName={officerName}
+        officerUserId={officerId}
       />
     );
   }

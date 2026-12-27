@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import { getAdmin, json } from "@backend/lib/ncc-db";
+import { buildOnboardingPayload } from "@backend/lib/onboarding-contract";
 import { requireCadetSession } from "@backend/lib/cadet-registry.server";
 
 const VALID_STEPS = [
@@ -228,32 +229,17 @@ export const Route = createFileRoute("/api/v1/onboarding/$step")({
             // Resilient audit log
           }
 
-          const items = [
-            saved?.profile_completed,
-            saved?.contact_verified,
-            saved?.documents_verified,
-            saved?.declaration_accepted,
-            saved?.orientation_completed,
-          ];
-          const progressPercent = Math.round((items.filter(Boolean).length / items.length) * 100);
-
           return json({
             success: true,
             message: allDone
               ? "All onboarding steps completed! Your cadet account is now ACTIVE."
               : `Onboarding step '${step}' updated successfully.`,
-            data: {
-              progressPercent,
-              checklist: {
-                profileCompleted: saved?.profile_completed ?? false,
-                contactVerified: saved?.contact_verified ?? true,
-                documentsVerified: saved?.documents_verified ?? true,
-                declarationAccepted: saved?.declaration_accepted ?? false,
-                orientationCompleted: saved?.orientation_completed ?? false,
-                onboardingCompleted: saved?.onboarding_completed ?? allDone,
-              },
+            data: buildOnboardingPayload({
+              cadetId,
+              state: saved,
               accountStatus: allDone ? "ACTIVE" : "PENDING_ONBOARDING",
-            },
+              updatedAt: saved?.updated_at,
+            }),
           });
         } catch (err: unknown) {
           const errorMessage = "Failed to update onboarding step";

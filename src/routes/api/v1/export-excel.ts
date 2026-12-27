@@ -1,27 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getAdmin, json, mapToCadetRecord } from "@backend/lib/ncc-db";
-
-function escapeCsvField(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  // Neutralize CSV Formula Injection (CWE-1236 / OWASP Spreadsheet Formula Injection)
-  // If field starts with =, @, \t, \r, or [+-] followed by non-numeric characters, prefix with single quote
-  if (/^[=@\t\r]/.test(str) || (/^[+-]/.test(str) && !/^[-+]?\d+(\.\d+)?$/.test(str.trim()))) {
-    str = `'${str}`;
-  }
-  if (/[",\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return `"${str}"`;
-}
-
-function generateCsv(data: Record<string, unknown>[]): string {
-  if (data.length === 0) return "";
-  const headers = Object.keys(data[0]);
-  const headerRow = headers.map(escapeCsvField).join(",");
-  const dataRows = data.map((row) => headers.map((h) => escapeCsvField(row[h])).join(","));
-  return [headerRow, ...dataRows].join("\r\n");
-}
+import { buildCsvDocument } from "@backend/lib/csv";
 
 export const Route = createFileRoute("/api/v1/export-excel")({
   server: {
@@ -67,7 +46,7 @@ export const Route = createFileRoute("/api/v1/export-excel")({
             "Officer Remarks": e.officerRemarks || "",
           }));
 
-          const csvContent = "\uFEFF" + generateCsv(nominalRollData);
+          const csvContent = buildCsvDocument(nominalRollData);
 
           // Awaited register-export audit with the real session actor.
           // If the audit write fails, do not release the export.
@@ -91,6 +70,7 @@ export const Route = createFileRoute("/api/v1/export-excel")({
 
           return new Response(csvContent, {
             headers: {
+              "Cache-Control": "private, no-store",
               "Content-Disposition": 'attachment; filename="NCC_19JHR_BN_Enrollments.csv"',
               "Content-Type": "text/csv; charset=utf-8",
             },

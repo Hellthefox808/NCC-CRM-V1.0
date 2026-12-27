@@ -199,6 +199,7 @@ describe("authentication gates (no session cookie & forged headers)", () => {
       { method: "GET", path: "/api/v1/discipline" },
       { method: "POST", path: "/api/v1/discipline", body: { cadetId: "x", title: "y" } },
       { method: "GET", path: "/api/v1/attendance" },
+      { method: "GET", path: "/api/v1/attendance/export" },
       { method: "POST", path: "/api/v1/attendance", body: { date: "2026-12-28", entries: [] } },
       { method: "GET", path: "/api/v1/staff-attendance" },
       { method: "POST", path: "/api/v1/staff-attendance", body: { staffName: "x", action: "clock_in" } },
