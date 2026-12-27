@@ -61,10 +61,14 @@ export const LeaveSection: React.FC<LeaveSectionProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="text-[11px] font-extrabold text-zinc-300 uppercase">
+              <label
+                htmlFor="leave-reason-category"
+                className="text-[11px] font-bold text-zinc-300 uppercase tracking-wide"
+              >
                 Reason Category
               </label>
               <select
+                id="leave-reason-category"
                 value={leaveReasonCategory}
                 onChange={(e) => setLeaveReasonCategory(e.target.value)}
                 className="w-full mt-1.5 p-2.5 glass-input rounded-xl text-xs font-medium"
@@ -85,10 +89,14 @@ export const LeaveSection: React.FC<LeaveSectionProps> = ({
             </div>
 
             <div>
-              <label className="text-[11px] font-extrabold text-zinc-300 uppercase">
+              <label
+                htmlFor="leave-start-date"
+                className="text-[11px] font-bold text-zinc-300 uppercase tracking-wide"
+              >
                 Start Date
               </label>
               <input
+                id="leave-start-date"
                 type="date"
                 value={leaveStartDate}
                 onChange={(e) => setLeaveStartDate(e.target.value)}
@@ -98,9 +106,16 @@ export const LeaveSection: React.FC<LeaveSectionProps> = ({
             </div>
 
             <div>
-              <label className="text-[11px] font-extrabold text-zinc-300 uppercase">End Date</label>
+              <label
+                htmlFor="leave-end-date"
+                className="text-[11px] font-bold text-zinc-300 uppercase tracking-wide"
+              >
+                End Date
+              </label>
               <input
+                id="leave-end-date"
                 type="date"
+                min={leaveStartDate || undefined}
                 value={leaveEndDate}
                 onChange={(e) => setLeaveEndDate(e.target.value)}
                 className="w-full mt-1.5 p-2.5 glass-input rounded-xl text-xs font-medium"
@@ -110,10 +125,14 @@ export const LeaveSection: React.FC<LeaveSectionProps> = ({
           </div>
 
           <div>
-            <label className="text-[11px] font-extrabold text-zinc-300 uppercase">
+            <label
+              htmlFor="leave-description"
+              className="text-[11px] font-bold text-zinc-300 uppercase tracking-wide"
+            >
               Detailed Explanation
             </label>
             <textarea
+              id="leave-description"
               rows={2}
               placeholder="Specify subject of examination or medical reason..."
               value={leaveDescription}
@@ -125,10 +144,10 @@ export const LeaveSection: React.FC<LeaveSectionProps> = ({
 
           <button
             type="submit"
-            className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center space-x-2 cursor-pointer shadow-lg shadow-blue-600/30 transition-all hover:scale-102"
+            className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-5 py-2.5 rounded-xl text-xs flex items-center space-x-2 cursor-pointer shadow-sm transition-colors"
           >
             <Send className="w-4 h-4" />
-            <span>Submit Leave Application to ANO Office</span>
+            <span>Submit Leave Application</span>
           </button>
         </form>
 

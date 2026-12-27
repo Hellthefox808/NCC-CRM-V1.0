@@ -37,18 +37,32 @@ type SortKey = "date" | "topic" | "instructor" | "status";
 type SortDir = "asc" | "desc";
 
 const STATUS_TONE: Record<string, string> = {
-  Present: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-  Late: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
-  Leave: "bg-primary/10 text-primary ring-1 ring-primary/20",
-  Absent: "bg-red-50 text-red-700 ring-1 ring-red-200",
+  Present:
+    "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30",
+  Late: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30",
+  Leave: "bg-primary/10 text-primary ring-1 ring-primary/20 dark:bg-primary/20",
+  Absent:
+    "bg-red-50 text-red-700 ring-1 ring-red-200 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/30",
 };
 
 /** Each status carries a different weight against certificate-exam eligibility. */
 const IMPACT: Record<string, { label: string; tone: string; Icon: typeof Minus }> = {
-  Present: { label: "Counts towards 75%", tone: "text-emerald-700", Icon: TrendingUp },
-  Late: { label: "Counted, turnout noted", tone: "text-amber-700", Icon: Minus },
+  Present: {
+    label: "Counts towards 75%",
+    tone: "text-emerald-700 dark:text-emerald-300",
+    Icon: TrendingUp,
+  },
+  Late: {
+    label: "Counted, turnout noted",
+    tone: "text-amber-700 dark:text-amber-300",
+    Icon: Minus,
+  },
   Leave: { label: "Excused — neutral", tone: "text-muted-foreground", Icon: Minus },
-  Absent: { label: "Reduces eligibility", tone: "text-red-700", Icon: TrendingDown },
+  Absent: {
+    label: "Reduces eligibility",
+    tone: "text-red-700 dark:text-red-300",
+    Icon: TrendingDown,
+  },
 };
 
 const StatBox: React.FC<{ label: string; value: React.ReactNode; hint: string; tone?: string }> = ({
@@ -176,17 +190,19 @@ export const AttendanceSection: React.FC<AttendanceSectionProps> = ({
 
         <div
           className={`rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 ring-1 ${
-            eligible ? "bg-emerald-50/70 ring-emerald-200" : "bg-red-50/70 ring-red-200"
+            eligible
+              ? "bg-emerald-50/70 ring-emerald-200 dark:bg-emerald-500/12 dark:ring-emerald-500/30"
+              : "bg-red-50/70 ring-red-200 dark:bg-red-500/12 dark:ring-red-500/30"
           }`}
         >
           {eligible ? (
-            <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+            <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           ) : (
-            <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
           )}
           <div className="flex-1 space-y-1">
             <p
-              className={`text-sm font-semibold ${eligible ? "text-emerald-800" : "text-red-800"}`}
+              className={`text-sm font-semibold ${eligible ? "text-emerald-800 dark:text-emerald-200" : "text-red-800 dark:text-red-200"}`}
             >
               {eligible
                 ? `Eligible for 'B' & 'C' certificate exams — ${percentage}% against the 75% floor`
@@ -216,7 +232,9 @@ export const AttendanceSection: React.FC<AttendanceSectionProps> = ({
             label="Overall attendance"
             value={`${percentage}%`}
             hint={`Requirement ≥ ${ELIGIBILITY_FLOOR}%`}
-            tone={eligible ? "text-emerald-700" : "text-red-700"}
+            tone={
+              eligible ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"
+            }
           />
           <StatBox
             label="Parades attended"

@@ -30,9 +30,6 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 20px);
 
-  --font-enrollment-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-enrollment-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
@@ -83,13 +80,6 @@
   --color-inverse-border: var(--inverse-border);
   --color-primary-on-inverse: var(--primary-on-inverse);
   --color-accent-on-inverse: var(--accent-on-inverse);
-
-  /* Enrollment page theme — Field Olive-Sage palette */
-  --color-enrollment-primary: var(--enrollment-primary);
-  --color-enrollment-primary-hover: var(--enrollment-primary-hover);
-  --color-enrollment-accent: var(--enrollment-accent);
-  --color-enrollment-surface: var(--enrollment-surface);
-  --color-enrollment-muted: var(--enrollment-muted);
 
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -731,20 +721,110 @@
 }
 
 .glass-input {
-  background: rgba(8, 12, 22, 0.65);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  transition: all 0.2s ease;
+  background: rgba(10, 15, 29, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f4f4f5;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.glass-input::placeholder {
+  color: rgba(161, 161, 170, 0.85);
 }
 
 .glass-input:focus {
-  background: rgba(12, 18, 34, 0.85);
-  border-color: rgba(59, 130, 246, 0.6);
+  background: rgba(12, 18, 34, 0.9);
+  border-color: rgba(96, 165, 250, 0.65);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+/* Restored CRM command-surface utilities (previously referenced but undefined). */
+.glass-card-classic {
+  background: rgba(12, 18, 34, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
-    0 0 0 3px rgba(59, 130, 246, 0.2),
-    0 0 20px -3px rgba(59, 130, 246, 0.3);
+    0 12px 32px -12px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+.glass-card-hover {
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.glass-card-hover:hover {
+  background: rgba(16, 24, 44, 0.9);
+  border-color: rgba(96, 165, 250, 0.28);
+  box-shadow:
+    0 16px 36px -14px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.glass-tricolor-ribbon {
+  background: linear-gradient(
+    90deg,
+    #1e3a8a 0%,
+    #1e3a8a 33.33%,
+    #dc2626 33.33%,
+    #dc2626 66.66%,
+    #0284c7 66.66%,
+    #0284c7 100%
+  );
+}
+
+.glass-flow-step {
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.glass-flow-step:hover {
+  border-color: rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.88);
+}
+
+.glass-table-container {
+  background: rgba(8, 12, 24, 0.55);
+}
+
+.glass-badge-blue {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #bfdbfe;
+}
+
+.glass-badge-emerald {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+
+.glass-badge-amber {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  color: #fde68a;
+}
+
+.glass-badge-red {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  color: #fecaca;
 }
 
 .glass-glow-blue {

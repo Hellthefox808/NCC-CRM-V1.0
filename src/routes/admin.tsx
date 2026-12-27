@@ -30,7 +30,12 @@ function AdminRoute() {
   const navigate = useNavigate();
 
   if (shell.isLoggedIn && shell.currentUserType === "admin") {
-    return <AdminDashboard onOpenPrintableSlip={shell.setPrintableRecord} />;
+    return (
+      <AdminDashboard
+        onOpenPrintableSlip={shell.setPrintableRecord}
+        onLogout={() => void shell.signOut()}
+      />
+    );
   }
 
   return (

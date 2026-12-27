@@ -497,13 +497,22 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileSidebarOpen]);
+
   return (
-    <div className="min-h-screen bg-[#070b14] text-zinc-100 flex flex-col font-sans antialiased relative overflow-x-hidden">
-      {/* Background ambient lighting */}
+    <div className="dark min-h-screen bg-[#070b14] text-zinc-100 flex flex-col font-sans antialiased relative overflow-x-hidden">
+      {/* Subtle ambient background tint */}
       <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl" />
-        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl" />
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/5 rounded-full blur-3xl" />
+        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl" />
+        <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/4 rounded-full blur-3xl" />
       </div>
 
       {/* Toast Notification Popup */}
@@ -527,16 +536,24 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
           {/* Left: Brand & Mobile Menu */}
           <div className="flex items-center space-x-3 min-w-0">
             <button
+              type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="p-2.5 rounded-xl glass-pill hover:scale-105 text-zinc-300 hover:text-white transition-all cursor-pointer hidden md:flex items-center justify-center"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer hidden md:flex items-center justify-center"
+              aria-label={
+                sidebarCollapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"
+              }
+              aria-expanded={!sidebarCollapsed}
               title="Toggle sidebar navigation"
             >
               <Menu className="w-4 h-4" />
             </button>
 
             <button
+              type="button"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-              className="p-2.5 rounded-xl glass-pill text-zinc-300 hover:text-white transition-all cursor-pointer md:hidden"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer md:hidden"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileSidebarOpen}
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -562,21 +579,24 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
           </div>
 
           {/* Right: Notifications, ID card & identity */}
-          <div className="flex items-center space-x-3 shrink-0">
+          <div className="flex items-center space-x-2.5 shrink-0">
             <button
+              type="button"
               onClick={() => setActiveTab("notifications")}
-              className="p-2.5 rounded-xl glass-pill text-zinc-300 hover:text-white relative transition-all cursor-pointer hover:scale-105"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white relative transition-colors cursor-pointer"
+              aria-label="View notifications"
               title="Notifications"
             >
               <Bell className="w-4 h-4 text-blue-400" />
               {notifications.filter((n) => !n.read).length > 0 && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-500 rounded-full animate-ping" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full ring-2 ring-[#0a0f1d]" />
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => setShowIdCardModal(true)}
-              className="hidden sm:flex items-center space-x-2 bg-blue-600 hover:bg-blue-500 px-3.5 py-2 rounded-xl text-xs font-bold text-white shadow-lg shadow-blue-600/30 transition-all hover:scale-105 cursor-pointer"
+              className="hidden sm:flex items-center space-x-2 bg-blue-600 hover:bg-blue-500 px-3.5 py-2 rounded-xl text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
             >
               <QrCode className="w-4 h-4" />
               <span>Cadet ID Card</span>
@@ -600,8 +620,10 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
 
             {onLogout && (
               <button
+                type="button"
                 onClick={onLogout}
-                className="p-2.5 rounded-xl glass-pill text-zinc-400 hover:text-red-400 transition-all cursor-pointer hover:scale-105"
+                className="p-2.5 rounded-xl glass-pill hover:bg-red-500/15 text-zinc-400 hover:text-red-300 transition-colors cursor-pointer"
+                aria-label="Sign out of the cadet portal"
                 title="Sign out of the cadet portal"
               >
                 <LogOut className="w-4 h-4" />
@@ -633,7 +655,8 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
             <span className="flex items-center space-x-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
-                Standard portal mode active. Verified particulars loaded from database profile.
+                Your account is not yet linked to a unit register entry. Contact your ANO if your
+                enrollment ID should be connected.
               </span>
             </span>
           )}
@@ -654,12 +677,14 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
               const isActive = activeTab === item.id;
               return (
                 <button
+                  type="button"
                   key={item.id}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => setActiveTab(item.id as CadetTab)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
                     isActive
-                      ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30 border border-blue-400/40"
-                      : "text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent"
+                      ? "bg-blue-600 text-white shadow-sm border border-blue-400/40"
+                      : "text-zinc-400 hover:text-white hover:bg-white/6 border border-transparent"
                   } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
                   title={item.label}
                 >
@@ -682,8 +707,9 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
           {onLogout && (
             <div className="p-3 border-t border-white/10">
               <button
+                type="button"
                 onClick={onLogout}
-                className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-bold text-zinc-400 hover:bg-red-500/20 hover:text-red-300 transition-all cursor-pointer ${
+                className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-semibold text-zinc-400 hover:bg-red-500/20 hover:text-red-300 transition-colors cursor-pointer ${
                   sidebarCollapsed ? "justify-center px-0" : ""
                 }`}
               >
@@ -697,72 +723,90 @@ export const CadetDashboard: React.FC<CadetDashboardProps> = ({ onLogout }) => {
         {/* Mobile Drawer Sidebar */}
         <AnimatePresence>
           {mobileSidebarOpen && (
-            <motion.div
-              initial={{ opacity: 0, x: -280 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -280 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 glass-panel-elevated border-r border-white/15 p-5 space-y-4 md:hidden shadow-2xl flex flex-col justify-between backdrop-blur-2xl"
-            >
-              <div>
-                <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-4">
-                  <div className="flex items-center space-x-2">
-                    <Shield className="w-4.5 h-4.5 text-blue-400" />
-                    <span className="font-bold text-white text-sm">Cadet Navigation</span>
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setMobileSidebarOpen(false)}
+                className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
+                aria-hidden="true"
+              />
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Cadet navigation menu"
+                initial={{ opacity: 0, x: -280 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -280 }}
+                className="fixed inset-y-0 left-0 z-50 w-72 glass-panel-elevated border-r border-white/15 p-5 space-y-4 md:hidden shadow-2xl flex flex-col justify-between backdrop-blur-2xl"
+              >
+                <div>
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-4">
+                    <div className="flex items-center space-x-2">
+                      <Shield className="w-4.5 h-4.5 text-blue-400" />
+                      <span className="font-bold text-white text-sm">Cadet Navigation</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSidebarOpen(false)}
+                      aria-label="Close navigation menu"
+                      className="p-1.5 glass-pill rounded-lg cursor-pointer hover:bg-white/10"
+                    >
+                      <X className="w-5 h-5 text-zinc-300" />
+                    </button>
                   </div>
-                  <button
-                    onClick={() => setMobileSidebarOpen(false)}
-                    className="p-1 glass-pill rounded-lg"
-                  >
-                    <X className="w-5 h-5 text-zinc-300" />
-                  </button>
+
+                  <div className="space-y-1">
+                    {navMenuItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          aria-current={isActive ? "page" : undefined}
+                          onClick={() => {
+                            setActiveTab(item.id as CadetTab);
+                            setMobileSidebarOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
+                            isActive
+                              ? "bg-blue-600 text-white shadow-sm"
+                              : "text-zinc-300 hover:bg-white/10"
+                          }`}
+                        >
+                          <div className="flex items-center space-x-3">
+                            <Icon
+                              className={`w-4 h-4 ${isActive ? "text-white" : "text-blue-400"}`}
+                            />
+                            <span>{item.label}</span>
+                          </div>
+                          {item.badge && item.badge > 0 ? (
+                            <span className="rounded-full bg-blue-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                              {item.badge}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <div className="space-y-1">
-                  {navMenuItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          setActiveTab(item.id as CadetTab);
-                          setMobileSidebarOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                          isActive
-                            ? "bg-blue-600 text-white shadow-lg"
-                            : "text-zinc-300 hover:bg-white/10"
-                        }`}
-                      >
-                        <div className="flex items-center space-x-3">
-                          <Icon
-                            className={`w-4 h-4 ${isActive ? "text-white" : "text-blue-400"}`}
-                          />
-                          <span>{item.label}</span>
-                        </div>
-                        {item.badge && item.badge > 0 ? (
-                          <span className="rounded-full bg-blue-500 px-2 py-0.5 text-[10px] font-black text-white">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {onLogout && (
-                <div className="pt-4 border-t border-white/10">
-                  <button
-                    onClick={onLogout}
-                    className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-red-600/30 border border-red-500/40 text-red-300 text-xs font-bold"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              )}
-            </motion.div>
+                {onLogout && (
+                  <div className="pt-4 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      className="w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl bg-red-600/25 hover:bg-red-600/35 border border-red-500/40 text-red-200 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            </>
           )}
         </AnimatePresence>
 

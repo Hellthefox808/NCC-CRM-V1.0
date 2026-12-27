@@ -51,6 +51,7 @@ import { CadetRecord } from "@/types";
 
 interface AdminDashboardProps {
   onOpenPrintableSlip: (record: CadetRecord) => void;
+  onLogout?: () => void;
 }
 
 // Sub-types for Officer Portal Modules
@@ -151,7 +152,10 @@ const PIPELINE_STAGES: Array<{
   },
 ];
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableSlip }) => {
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  onOpenPrintableSlip,
+  onLogout,
+}) => {
   // Navigation active module state
   const [activeTab, setActiveTab] = useState<
     | "dashboard"
@@ -652,6 +656,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
     }
   };
 
+  const handleLogout = useCallback(() => {
+    if (onLogout) {
+      onLogout();
+      return;
+    }
+    void EnterpriseDataPlatform.logout()
+      .catch(() => undefined)
+      .finally(() => {
+        window.location.reload();
+      });
+  }, [onLogout]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileSidebarOpen]);
+
   const navMenuItems = [
     { id: "dashboard", label: "Overview Dashboard", icon: BarChart3 },
     { id: "batches", label: "Batches & Wings", icon: Layers },
@@ -669,12 +694,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
   ];
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-zinc-100 flex flex-col font-sans antialiased relative overflow-x-hidden">
-      {/* Background ambient lighting */}
+    <div className="dark min-h-screen bg-[#070b14] text-zinc-100 flex flex-col font-sans antialiased relative overflow-x-hidden">
+      {/* Subtle ambient background tint */}
       <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl" />
-        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl" />
+        <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/5 rounded-full blur-3xl" />
+        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl" />
+        <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-emerald-600/4 rounded-full blur-3xl" />
       </div>
 
       {/* Toast Notification Popup */}
@@ -698,16 +723,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
           {/* Left: Brand & Sidebar Toggle */}
           <div className="flex items-center space-x-3">
             <button
+              type="button"
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className="p-2.5 rounded-xl glass-pill hover:scale-105 text-zinc-300 hover:text-white transition-all cursor-pointer hidden md:flex items-center justify-center"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer hidden md:flex items-center justify-center"
+              aria-label={
+                sidebarCollapsed ? "Expand sidebar navigation" : "Collapse sidebar navigation"
+              }
+              aria-expanded={!sidebarCollapsed}
               title="Toggle Sidebar Navigation"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <button
+              type="button"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
-              className="p-2.5 rounded-xl glass-pill text-zinc-300 hover:text-white transition-all cursor-pointer md:hidden"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer md:hidden"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileSidebarOpen}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -733,26 +766,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
           </div>
 
           {/* Right: Officer Profile, Sync Indicator & Actions */}
-          <div className="flex items-center space-x-3 shrink-0">
-            <div className="hidden lg:flex items-center space-x-2 glass-pill px-3 py-1.5 rounded-full text-xs font-bold text-emerald-400 border border-emerald-500/30">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Use Refresh for latest data</span>
+          <div className="flex items-center space-x-2.5 shrink-0">
+            <div className="hidden lg:flex items-center space-x-2 glass-pill px-3 py-1.5 rounded-full text-[11px] font-semibold text-zinc-300 border border-white/12">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span>Manual refresh</span>
             </div>
 
             <button
+              type="button"
               onClick={() => setActiveTab("broadcast")}
-              className="p-2.5 rounded-xl glass-pill text-zinc-300 hover:text-white relative transition-all cursor-pointer hover:scale-105"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white relative transition-colors cursor-pointer"
+              aria-label="Open broadcast messages"
               title="Broadcast Messages"
             >
               <Bell className="w-4 h-4 text-blue-400" />
               {broadcastHistory.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-500 rounded-full animate-ping" />
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-blue-500 rounded-full ring-2 ring-[#0a0f1d]" />
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => fetchAllData()}
-              className="p-2.5 rounded-xl glass-pill text-zinc-300 hover:text-white transition-all cursor-pointer hover:scale-105"
+              className="p-2.5 rounded-xl glass-pill hover:bg-white/10 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+              aria-label="Refresh officer dashboard data"
               title="Refresh Data"
             >
               <RefreshCw className={`w-4 h-4 text-zinc-300 ${isLoading ? "animate-spin" : ""}`} />
@@ -775,12 +812,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
               const isActive = activeTab === item.id;
               return (
                 <button
+                  type="button"
                   key={item.id}
                   onClick={() => setActiveTab(item.id as typeof activeTab)}
-                  className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-xl text-xs font-bold transition-all text-left cursor-pointer ${
+                  aria-current={isActive ? "page" : undefined}
+                  className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
                     isActive
-                      ? "bg-linear-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/30 border border-blue-400/40"
-                      : "text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent"
+                      ? "bg-blue-600 text-white shadow-sm border border-blue-400/40"
+                      : "text-zinc-400 hover:text-white hover:bg-white/6 border border-transparent"
                   } ${sidebarCollapsed ? "justify-center px-0" : ""}`}
                   title={item.label}
                 >
@@ -811,8 +850,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
 
           <div className="p-4 border-t border-white/10">
             <button
-              onClick={() => window.location.reload()}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-zinc-400 hover:bg-red-500/20 hover:text-red-300 transition-all cursor-pointer ${
+              type="button"
+              onClick={handleLogout}
+              className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-zinc-400 hover:bg-red-500/20 hover:text-red-300 transition-colors cursor-pointer ${
                 sidebarCollapsed ? "justify-center px-0" : ""
               }`}
             >
@@ -825,75 +865,93 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
         {/* Mobile Drawer Navigation */}
         <AnimatePresence>
           {mobileSidebarOpen && (
-            <motion.div
-              initial={{ opacity: 0, x: -280 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -280 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 glass-panel-elevated border-r border-white/15 p-5 space-y-4 md:hidden shadow-2xl flex flex-col justify-between backdrop-blur-2xl"
-            >
-              <div>
-                <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-4">
-                  <div className="flex items-center space-x-2">
-                    <Shield className="w-5 h-5 text-blue-400" />
-                    <span className="font-black text-white text-sm">Officer Navigation</span>
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setMobileSidebarOpen(false)}
+                className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden"
+                aria-hidden="true"
+              />
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Officer navigation menu"
+                initial={{ opacity: 0, x: -280 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -280 }}
+                className="fixed inset-y-0 left-0 z-50 w-72 glass-panel-elevated border-r border-white/15 p-5 space-y-4 md:hidden shadow-2xl flex flex-col justify-between backdrop-blur-2xl"
+              >
+                <div>
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-4">
+                    <div className="flex items-center space-x-2">
+                      <Shield className="w-5 h-5 text-blue-400" />
+                      <span className="font-bold text-white text-sm">Officer Navigation</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSidebarOpen(false)}
+                      aria-label="Close navigation menu"
+                      className="p-1.5 glass-pill rounded-lg cursor-pointer hover:bg-white/10"
+                    >
+                      <X className="w-5 h-5 text-zinc-300" />
+                    </button>
                   </div>
+
+                  <div className="space-y-1">
+                    {navMenuItems.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = activeTab === item.id;
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          aria-current={isActive ? "page" : undefined}
+                          onClick={() => {
+                            setActiveTab(item.id as typeof activeTab);
+                            setMobileSidebarOpen(false);
+                          }}
+                          className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
+                            isActive
+                              ? "bg-blue-600 text-white shadow-sm"
+                              : "text-zinc-300 hover:bg-white/10"
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 text-blue-300 shrink-0" />
+                          <div className="flex items-center justify-between flex-1 min-w-0">
+                            <span>{item.label}</span>
+                            {item.id === "leaves" &&
+                              leaves.filter((l) => l.status === "Pending").length > 0 && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                                  {leaves.filter((l) => l.status === "Pending").length}
+                                </span>
+                              )}
+                            {item.id === "cadets" &&
+                              enrollments.filter((e) => e.status === "Submitted").length > 0 && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40">
+                                  {enrollments.filter((e) => e.status === "Submitted").length}
+                                </span>
+                              )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/10">
                   <button
-                    onClick={() => setMobileSidebarOpen(false)}
-                    className="p-1 glass-pill rounded-lg"
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center justify-center space-x-2 py-3 bg-red-600/25 hover:bg-red-600/35 border border-red-500/40 text-red-200 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                   >
-                    <X className="w-5 h-5 text-zinc-300" />
+                    <LogOut className="w-4 h-4" />
+                    <span>Logout Portal</span>
                   </button>
                 </div>
-
-                <div className="space-y-1">
-                  {navMenuItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          setActiveTab(item.id as typeof activeTab);
-                          setMobileSidebarOpen(false);
-                        }}
-                        className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-xl text-xs font-bold transition-all text-left ${
-                          isActive
-                            ? "bg-blue-600 text-white font-black shadow-lg"
-                            : "text-zinc-300 hover:bg-white/10"
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 text-blue-400" />
-                        <div className="flex items-center justify-between flex-1 min-w-0">
-                          <span>{item.label}</span>
-                          {item.id === "leaves" &&
-                            leaves.filter((l) => l.status === "Pending").length > 0 && (
-                              <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                                {leaves.filter((l) => l.status === "Pending").length}
-                              </span>
-                            )}
-                          {item.id === "cadets" &&
-                            enrollments.filter((e) => e.status === "Submitted").length > 0 && (
-                              <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-blue-500/20 text-blue-300 border border-blue-500/40">
-                                {enrollments.filter((e) => e.status === "Submitted").length}
-                              </span>
-                            )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-white/10">
-                <button
-                  onClick={() => window.location.reload()}
-                  className="w-full flex items-center justify-center space-x-2 py-3 bg-red-600/30 border border-red-500/40 text-red-300 rounded-xl text-xs font-bold"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Logout Portal</span>
-                </button>
-              </div>
-            </motion.div>
+              </motion.div>
+            </>
           )}
         </AnimatePresence>
 
@@ -913,13 +971,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center space-x-3">
                     <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
-                      <Clock className="w-5 h-5 animate-pulse" />
+                      <Clock className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-black text-white text-base sm:text-lg tracking-tight flex items-center gap-2">
-                        <span>Command Follow-up Center & Action Queue</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider glass-badge-amber">
-                          Priority Scrutiny
+                      <h3 className="font-extrabold text-white text-base sm:text-lg tracking-tight flex items-center gap-2">
+                        <span>Action Queue</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider glass-badge-amber">
+                          Priority
                         </span>
                       </h3>
                       <p className="text-xs text-zinc-400 font-medium">
@@ -953,6 +1011,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                       Cadet applications waiting for physical test scheduling & document review.
                     </p>
                     <button
+                      type="button"
                       onClick={() => {
                         setStatusFilter("Submitted");
                         setActiveTab("cadets");
@@ -979,6 +1038,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                       Cadet leave requests awaiting ANO company authorization for upcoming parades.
                     </p>
                     <button
+                      type="button"
                       onClick={() => {
                         setLeaveFilter("Pending");
                         setActiveTab("leaves");
@@ -1005,6 +1065,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                       Record morning squad muster roll, lecture attendance & reward commendations.
                     </p>
                     <button
+                      type="button"
                       onClick={() => setActiveTab("attendance")}
                       className="w-full text-xs font-bold text-emerald-300 hover:text-white glass-pill py-2 rounded-xl border border-emerald-500/30 hover:bg-emerald-600/30 flex items-center justify-center space-x-1 transition-all cursor-pointer"
                     >
@@ -2319,8 +2380,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
 
                   <div className="flex items-center space-x-2">
                     <button
+                      type="button"
                       onClick={() => fetchAllData()}
-                      className="px-3.5 py-2 glass-pill text-xs font-bold text-zinc-300 hover:text-white rounded-xl flex items-center space-x-1.5 transition-all cursor-pointer"
+                      className="px-3.5 py-2 glass-pill text-xs font-semibold text-zinc-300 hover:text-white rounded-xl flex items-center space-x-1.5 transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Refresh</span>
@@ -2338,17 +2400,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onOpenPrintableS
                     const isSelected = leaveFilter === status;
                     return (
                       <button
+                        type="button"
                         key={status}
+                        aria-pressed={isSelected}
                         onClick={() => setLeaveFilter(status)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-2 ${
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center space-x-2 ${
                           isSelected
                             ? status === "Pending"
-                              ? "bg-amber-500 text-black font-black shadow-lg shadow-amber-500/30"
+                              ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
                               : status === "Approved"
-                                ? "bg-emerald-600 text-white font-black shadow-lg shadow-emerald-600/30"
+                                ? "bg-emerald-600 text-white font-bold shadow-sm"
                                 : status === "Rejected"
-                                  ? "bg-red-600 text-white font-black shadow-lg shadow-red-600/30"
-                                  : "bg-blue-600 text-white font-black shadow-lg shadow-blue-600/30"
+                                  ? "bg-red-600 text-white font-bold shadow-sm"
+                                  : "bg-blue-600 text-white font-bold shadow-sm"
                             : "glass-pill text-zinc-300 hover:text-white border border-white/10"
                         }`}
                       >
