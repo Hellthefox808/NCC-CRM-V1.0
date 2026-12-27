@@ -3,6 +3,8 @@ import { getAdmin, json, mapToCadetRecord } from "@backend/lib/ncc-db";
 import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 
+// Note: "APPROVED" is intentionally excluded here so generic status edits
+// cannot bypass activation-token provisioning in POST /api/v1/ano/applications/$id/approve.
 const VALID_CADET_STATUSES = new Set([
   "Submitted",
   "Physical Scheduled",

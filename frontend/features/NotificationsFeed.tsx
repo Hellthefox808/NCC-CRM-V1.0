@@ -346,7 +346,7 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
               {unreadCount > 0 ? (
                 <span className="relative inline-flex items-center">
                   <span className="bg-gradient-to-r from-red-500 to-blue-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-lg border border-white/20 flex items-center space-x-1.5">
-                    <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                    <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
                     <span>{unreadCount} UNREAD</span>
                   </span>
                 </span>

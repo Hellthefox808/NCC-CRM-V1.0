@@ -149,9 +149,16 @@ describe("SSR routes & unknown API handling", () => {
     assert.ok(activate.status === 200 || activate.status === 307, `GET /activate got ${activate.status}`);
   });
 
-  test("unknown API route returns 404 (never 200 shell)", { timeout: 30_000 }, async () => {
+  test("unknown API route returns 404 JSON envelope (never HTML shell)", { timeout: 30_000 }, async () => {
     const res = await api("GET", "/api/v1/does-not-exist");
     assert.equal(res.status, 404);
+    assert.ok(
+      (res.headers.get("content-type") || "").includes("application/json"),
+      `expected application/json, got ${res.headers.get("content-type")}`,
+    );
+    assert.equal(res.json?.success, false);
+    assert.equal(res.json?.code, "NOT_FOUND");
+    assertStrictApiSecurityHeaders(res, "/api/v1/does-not-exist");
   });
 });
 

@@ -62,9 +62,9 @@ interface CommunicationHubProps {
 
 export const CommunicationHub: React.FC<CommunicationHubProps> = ({
   currentUser = {
-    id: "officer_ano",
-    name: "Capt. Dr. Animesh Roy (ANO)",
-    role: "ADMIN",
+    id: "anonymous",
+    name: "Portal User",
+    role: "CADET",
   },
   initialConversationId,
   onNavigateToRecord,
@@ -109,6 +109,25 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState("");
 
+  // Inline action error feedback & accessible confirmation dialog (replaces window.confirm)
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    action: () => Promise<void>;
+  } | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!pendingConfirm) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isConfirming) setPendingConfirm(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingConfirm, isConfirming]);
+
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -135,6 +154,7 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
       }
     } catch (err) {
       console.error("Failed to load conversations:", err);
+      setActionError("Could not load conversations. Check your connection and try refreshing.");
     } finally {
       setIsLoadingConversations(false);
     }
@@ -310,50 +330,65 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
     }
   };
 
-  // Delete message
-  const handleDeleteMessage = async (messageId: string) => {
+  // Delete message (opens accessible in-app confirmation dialog)
+  const handleDeleteMessage = (messageId: string) => {
     if (!selectedConvId) return;
-    if (!window.confirm("Are you sure you want to delete this message?")) return;
-
-    try {
-      const res = await EnterpriseDataPlatform.deleteMessage(messageId, selectedConvId);
-      if (res.success) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === messageId
-              ? {
-                  ...m,
-                  isDeleted: true,
-                  content: "This message was deleted",
-                  attachments: [],
-                }
-              : m,
-          ),
-        );
-      }
-    } catch (err) {
-      console.error("Failed to delete message:", err);
-    }
+    const convId = selectedConvId;
+    setPendingConfirm({
+      title: "Delete this message?",
+      description: "The message content and attachments will be removed for everyone in this chat.",
+      confirmLabel: "Delete message",
+      action: async () => {
+        setActionError(null);
+        try {
+          const res = await EnterpriseDataPlatform.deleteMessage(messageId, convId);
+          if (res.success) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === messageId
+                  ? {
+                      ...m,
+                      isDeleted: true,
+                      content: "This message was deleted",
+                      attachments: [],
+                    }
+                  : m,
+              ),
+            );
+          } else {
+            setActionError("Could not delete this message. Please try again.");
+          }
+        } catch (err) {
+          console.error("Failed to delete message:", err);
+          setActionError("Could not delete this message. Please try again.");
+        }
+      },
+    });
   };
 
   // Vote on a Poll
   const handleVotePoll = async (messageId: string, optionId: string) => {
     if (!selectedConvId) return;
+    setActionError(null);
     try {
       const res = await EnterpriseDataPlatform.votePoll(messageId, optionId, selectedConvId);
       if (res.success && res.data?.poll) {
         setMessages((prev) =>
           prev.map((m) => (m.id === messageId ? { ...m, poll: res.data!.poll } : m)),
         );
+      } else {
+        setActionError("Your poll vote could not be saved. Please try again.");
       }
     } catch (err) {
       console.error("Failed to vote in poll:", err);
+      setActionError("Your poll vote could not be saved. Please try again.");
     }
   };
 
   // Pin/Unpin Message
   const handleTogglePin = async (messageId: string, isPinned: boolean) => {
     if (!selectedConvId) return;
+    setActionError(null);
     try {
       const res = await EnterpriseDataPlatform.pinMessage(messageId, isPinned, selectedConvId);
       if (res.success && res.data?.message) {
@@ -362,24 +397,38 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
             m.id === messageId ? { ...m, isPinned: res.data!.message.isPinned } : m,
           ),
         );
+      } else {
+        setActionError("Could not update pinned status. Please try again.");
       }
     } catch (err) {
       console.error("Failed to toggle pin state:", err);
+      setActionError("Could not update pinned status. Please try again.");
     }
   };
 
-  // Remove Group Member
-  const handleRemoveMember = async (userId: string) => {
+  // Remove Group Member (opens accessible in-app confirmation dialog)
+  const handleRemoveMember = (userId: string) => {
     if (!selectedConvId) return;
-    if (!window.confirm("Are you sure you want to remove this cadet from the squad?")) return;
-    try {
-      const res = await EnterpriseDataPlatform.removeGroupMember(selectedConvId, userId);
-      if (res.success) {
-        setActiveMembers((prev) => prev.filter((m) => m.userId !== userId));
-      }
-    } catch (err) {
-      console.error("Failed to remove member:", err);
-    }
+    const convId = selectedConvId;
+    setPendingConfirm({
+      title: "Remove member from squad?",
+      description: "They will lose access to this conversation until added again.",
+      confirmLabel: "Remove member",
+      action: async () => {
+        setActionError(null);
+        try {
+          const res = await EnterpriseDataPlatform.removeGroupMember(convId, userId);
+          if (res.success) {
+            setActiveMembers((prev) => prev.filter((m) => m.userId !== userId));
+          } else {
+            setActionError("Could not remove member. Please try again.");
+          }
+        } catch (err) {
+          console.error("Failed to remove member:", err);
+          setActionError("Could not remove member. Please try again.");
+        }
+      },
+    });
   };
 
   // Update Member Role
@@ -430,7 +479,26 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
     : messages;
 
   return (
-    <div className="flex h-[calc(100vh-5rem)] max-h-[920px] rounded-2xl border border-white/10 glass-panel shadow-2xl overflow-hidden text-zinc-100 bg-[#090f20]/90">
+    <div className="relative flex h-[calc(100vh-5rem)] max-h-[920px] rounded-2xl border border-white/10 glass-panel shadow-2xl overflow-hidden text-zinc-100 bg-[#090f20]/90">
+      {actionError && (
+        <div
+          role="alert"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-md w-[calc(100%-2rem)] flex items-center justify-between gap-3 rounded-xl bg-red-950/95 border border-red-500/40 px-3.5 py-2.5 text-xs font-medium text-red-100 shadow-lg"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <span className="truncate">{actionError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="p-1 rounded-md hover:bg-white/10 text-red-200 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       {/* =========================================================================
           LEFT PANE: CONVERSATION LIST & SEARCH (320px - 380px)
           ========================================================================= */}
@@ -1513,6 +1581,60 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
           );
         }}
       />
+      {/* Accessible Confirmation Dialog (replaces window.confirm) */}
+      {pendingConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+          role="presentation"
+          onClick={() => {
+            if (!isConfirming) setPendingConfirm(null);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="comm-confirm-title"
+            aria-describedby="comm-confirm-desc"
+            className="w-full max-w-sm rounded-2xl glass-panel-elevated border border-white/15 p-5 space-y-4 shadow-2xl text-zinc-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 id="comm-confirm-title" className="text-sm font-bold text-white">
+                {pendingConfirm.title}
+              </h3>
+              <p id="comm-confirm-desc" className="text-xs text-zinc-300 leading-relaxed">
+                {pendingConfirm.description}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isConfirming}
+                onClick={() => setPendingConfirm(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold glass-pill text-zinc-200 hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isConfirming}
+                onClick={async () => {
+                  setIsConfirming(true);
+                  try {
+                    await pendingConfirm.action();
+                  } finally {
+                    setIsConfirming(false);
+                    setPendingConfirm(null);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-600 hover:bg-red-500 text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isConfirming ? "Working..." : pendingConfirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

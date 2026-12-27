@@ -79,6 +79,35 @@ export function getCorsOrigin(origin: string | null): string {
   return ALLOWED_ORIGINS[0];
 }
 
+function mergeVary(headers: Headers, required: string[]): void {
+  const existing = (headers.get("Vary") || "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const seen = new Set(existing.map((v) => v.toLowerCase()));
+  for (const token of required) {
+    if (!seen.has(token.toLowerCase())) {
+      existing.push(token);
+      seen.add(token.toLowerCase());
+    }
+  }
+  headers.set("Vary", existing.join(", "));
+}
+
+const API_ERROR_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+
+function apiJsonError(status: number, error: string, code: string): Response {
+  return new Response(JSON.stringify({ success: false, error, code }), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Frame-Options": "DENY",
+      "Content-Security-Policy": API_ERROR_CSP,
+    },
+  });
+}
+
 function applyCorsHeaders(response: Response, origin: string | null): Response {
   const newHeaders = new Headers(response.headers);
   const allowOrigin = getCorsOrigin(origin);
@@ -108,7 +137,7 @@ function applyCorsHeaders(response: Response, origin: string | null): Response {
   if (!newHeaders.has("Content-Security-Policy")) {
     newHeaders.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
   }
-  newHeaders.set("Vary", "Accept-Encoding, Origin");
+  mergeVary(newHeaders, ["Accept-Encoding", "Origin"]);
 
   return new Response(response.body, {
     status: response.status,
@@ -145,18 +174,12 @@ export default {
     // CSRF: cookie-authenticated mutating API routes require a same-origin
     // Origin/Referer (see checkCsrf). Covers every /api/ handler centrally.
     const pathname = new URL(request.url).pathname;
-    if (pathname.startsWith("/api/")) {
+    const isApi = pathname.startsWith("/api/");
+    if (isApi) {
       const csrf = checkCsrf(request);
       if (!csrf.ok) {
         return applyCorsHeaders(
-          new Response(
-            JSON.stringify({
-              success: false,
-              error: "Cross-site request blocked.",
-              code: "CSRF_BLOCKED",
-            }),
-            { status: 403, headers: { "content-type": "application/json" } },
-          ),
+          apiJsonError(403, "Cross-site request blocked.", "CSRF_BLOCKED"),
           origin,
         );
       }
@@ -166,13 +189,24 @@ export default {
       const handler = await getServerEntry();
       const rawResponse = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(rawResponse);
+      // Unknown /api/* routes fall through to TanStack Router's HTML NotFound page;
+      // normalize them to a strict JSON 404 envelope so API clients never parse HTML.
+      if (
+        isApi &&
+        normalized.status === 404 &&
+        (normalized.headers.get("content-type") ?? "").includes("text/html")
+      ) {
+        return applyCorsHeaders(apiJsonError(404, "API endpoint not found.", "NOT_FOUND"), origin);
+      }
       return applyCorsHeaders(normalized, origin);
     } catch (error) {
       console.error(error);
-      const errorResp = new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      const errorResp = isApi
+        ? apiJsonError(500, "Internal server error.", "INTERNAL_ERROR")
+        : new Response(renderErrorPage(), {
+            status: 500,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
       return applyCorsHeaders(errorResp, origin);
     }
   },

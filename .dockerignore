@@ -13,10 +13,22 @@ dist
 
 # Environment Variables & Secrets
 .env
-.env.local
-.env.*.local
+.env.*
 *.pem
 *.key
+
+# Tests, Docs & Container Meta
+backend/tests
+e2e
+docs
+*.md
+Dockerfile
+docker-compose*.yml
+coverage
+*.tsbuildinfo
+*.bak
+*.dump
+*.sqlite*
 
 # IDEs & Tooling
 .vscode

@@ -68,7 +68,7 @@ Built with `NODE_ENV=production npm run build` and started with synthetic env (`
 | `POST /api/v1/ai-chat` | `401` | `application/json` | `code: "UNAUTHORIZED"` (never `200` HTML shell) | **passed** |
 | `GET /api/v1/export-excel` | `401` | `application/json` | `"Officer sign-in required."` (never `404` or HTML) | **passed** |
 | `POST /api/v1/enrollments` (cross-origin) | `403` | `application/json` | `code: "CSRF_BLOCKED"` | **passed** |
-| `GET /api/v1/does-not-exist` | `404` | `text/html` | Returns `404` (note: HTML NotFound page, not JSON envelope) | **passed** (JSON 404 noted as follow-up) |
+| `GET /api/v1/does-not-exist` | `404` | `application/json` | `{ success: false, error: "API endpoint not found.", code: "NOT_FOUND" }`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, strict API CSP | **passed** |
 
 ---
 
@@ -95,10 +95,10 @@ Built with `NODE_ENV=production npm run build` and started with synthetic env (`
 | `npm run scan:pii` | `scan-pii: clean` | **passed** |
 | `npm run typecheck` | Exit `0` (0 errors) | **passed** |
 | `npm run lint` | Exit `0` (0 errors, 0 warnings) | **passed** |
-| `npm test` | `253 tests, 86 suites, 253 pass, 0 fail` (`2407.8407ms`) | **passed** |
-| `npm run test:e2e` (dev, serial) | `29 tests, 12 suites, 29 pass, 0 fail` (`34670.5745ms`; 20 security-flow + 9 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
-| `NODE_ENV=production npm run build` | Exit `0` (client `1.03s`, SSR `1.04s`, Nitro `417ms`) | **passed** |
-| `npm run test:e2e:prod` (prod `.output/server/index.mjs`, serial) | `29 tests, 12 suites, 29 pass, 0 fail` (`22491.9791ms`; 20 security-flow + 9 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
+| `npm test` | `253 tests, 86 suites, 253 pass, 0 fail` (`2770.9829ms`) | **passed** |
+| `npm run test:e2e` (dev, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`35653.3282ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
+| `NODE_ENV=production npm run build` | Exit `0` (client `1.10s`, SSR `1.04s`, Nitro `557ms`) | **passed** |
+| `npm run test:e2e:prod` (prod `.output/server/index.mjs`, serial) | `31 tests, 12 suites, 31 pass, 0 fail` (`22869.6738ms`; 20 security-flow + 11 full HTTP journeys via `fake-postgrest.ts`) | **passed** |
 | `node scratch/prod-smoke.mjs` | `PROD_SMOKE_PASS` (prior build `9c80922`; superseded by `npm run test:e2e:prod` `29/29`) | **passed** |
 | `git diff --check` | Exit `0` | **passed** |
 | `npm run prisma:validate` / `prisma:generate` | Scripts removed with Prisma in PR #30 | **blocked (retired)** |

@@ -58,14 +58,20 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/approve")({
             .select("id")
             .single();
 
-          if (userErr && !userErr.message.includes("duplicate")) {
+          if (userErr && userErr.code !== "23505" && !userErr.message.includes("duplicate")) {
             throw userErr;
           }
 
-          const userId =
-            user?.id ||
-            (await admin.from("cadet_users").select("id").eq("cadet_id", cadetId).single()).data
-              ?.id;
+          let userId = user?.id;
+          if (!userId) {
+            const { data: existingUser, error: existingUserErr } = await admin
+              .from("cadet_users")
+              .select("id")
+              .eq("cadet_id", cadetId)
+              .single();
+            if (existingUserErr) throw existingUserErr;
+            userId = existingUser?.id;
+          }
 
           // 4. Generate cryptographically random single-use activation token
           const rawToken = crypto.randomBytes(32).toString("hex");
@@ -137,7 +143,6 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/approve")({
           });
         } catch (err: unknown) {
           console.error("[ANO Approve Error]", err);
-          console.error("[api] request failed", err);
           const errorMsg = "Failed to approve application";
           return json({ success: false, error: errorMsg }, 500);
         }

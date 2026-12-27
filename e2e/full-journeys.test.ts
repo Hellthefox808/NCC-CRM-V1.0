@@ -35,6 +35,9 @@ const SYNTH_CADET_B_PASS = "CadetB#Synth99";
 const SYNTH_CADET_C_ID = "SYNTH/26/SD/000003";
 const SYNTH_CADET_C_EMAIL = "cadet.c@example.invalid";
 const SYNTH_CADET_C_PASS = "CadetC#Synth99";
+const SYNTH_CADET_D_ID = "SYNTH/26/SW/000004";
+const SYNTH_CADET_D_EMAIL = "cadet.d@example.invalid";
+const SYNTH_CADET_D_PASS = "CadetD#Synth99";
 
 let pg: FakePostgrestHandle;
 let app: TestServerHandle;
@@ -43,6 +46,7 @@ let officer2PassHash: string;
 let cadetAPassHash: string;
 let cadetBPassHash: string;
 let cadetCPassHash: string;
+let cadetDPassHash: string;
 
 async function loginAs(
   userType: "admin" | "cadet",
@@ -87,6 +91,11 @@ function seedBaseline() {
     {
       identifier: SYNTH_CADET_C_EMAIL,
       password_hash: cadetCPassHash,
+      role: "cadet",
+    },
+    {
+      identifier: SYNTH_CADET_D_EMAIL,
+      password_hash: cadetDPassHash,
       role: "cadet",
     },
   ]);
@@ -142,6 +151,13 @@ function seedBaseline() {
       role: "CADET",
       account_status: "ACTIVE",
     },
+    {
+      id: "user-cadet-d",
+      cadet_id: SYNTH_CADET_D_ID,
+      email: SYNTH_CADET_D_EMAIL,
+      role: "CADET",
+      account_status: "ACTIVE",
+    },
   ]);
 }
 
@@ -152,6 +168,7 @@ before(
     cadetAPassHash = await hashPassword(SYNTH_CADET_A_PASS, SYNTH_CADET_A_EMAIL);
     cadetBPassHash = await hashPassword(SYNTH_CADET_B_PASS, SYNTH_CADET_B_EMAIL);
     cadetCPassHash = await hashPassword(SYNTH_CADET_C_PASS, SYNTH_CADET_C_EMAIL);
+    cadetDPassHash = await hashPassword(SYNTH_CADET_D_PASS, SYNTH_CADET_D_EMAIL);
     pg = await startFakePostgrest();
     seedBaseline();
     app = await startTestServer({
@@ -542,6 +559,63 @@ describe("E2E journey: notice isolation, calendar cache invalidation & session r
       0,
       "password reset must delete persisted app_sessions rows",
     );
+  });
+
+  test("password reset via otp/verify revokes prior active sessions immediately", { timeout: 60_000 }, async () => {
+    const cadetDCookie = await loginAs("cadet", SYNTH_CADET_D_EMAIL, SYNTH_CADET_D_PASS);
+    const meBefore = await app.api("GET", "/api/v1/auth/me", { cookie: cadetDCookie });
+    assert.equal(meBefore.status, 200);
+
+    const otpCode = "482913";
+    const codeHash = crypto
+      .createHmac("sha256", "synthetic-e2e-otp-secret")
+      .update(`${otpCode}:${SYNTH_CADET_D_EMAIL.toLowerCase()}`)
+      .digest("hex");
+    pg.seed("auth_otp_codes", [
+      {
+        id: "otp-reset-d-1",
+        identifier: SYNTH_CADET_D_EMAIL.toLowerCase(),
+        purpose: "password_reset",
+        code_hash: codeHash,
+        destination: SYNTH_CADET_D_EMAIL,
+        attempts: 0,
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+        consumed_at: null,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    const reset = await app.api("POST", "/api/v1/auth/otp/verify", {
+      body: {
+        identifier: SYNTH_CADET_D_EMAIL,
+        code: otpCode,
+        purpose: "password_reset",
+        newPassword: "NewOtp#Password2026",
+      },
+    });
+    assert.equal(reset.status, 200, reset.text);
+
+    const meAfter = await app.api("GET", "/api/v1/auth/me", { cookie: cadetDCookie });
+    assert.equal(meAfter.status, 401, "prior session must be revoked after OTP password reset");
+    assert.equal(
+      pg.getRows("app_sessions").length,
+      0,
+      "OTP password reset must delete persisted app_sessions rows",
+    );
+  });
+
+  test("leave creation rejects impossible calendar dates like 2026-02-31", { timeout: 60_000 }, async () => {
+    const cadetDCookie = await loginAs("cadet", SYNTH_CADET_D_EMAIL, SYNTH_CADET_D_PASS);
+    const badDate = await app.api("POST", "/api/v1/leaves", {
+      cookie: cadetDCookie,
+      body: {
+        category: "Medical",
+        startDate: "2026-02-31",
+        endDate: "2026-03-01",
+        reason: "Synthetic invalid date check",
+      },
+    });
+    assert.equal(badDate.status, 400, `expected 400 for 2026-02-31, got ${badDate.status}`);
   });
 });
 

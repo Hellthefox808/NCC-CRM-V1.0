@@ -10,6 +10,12 @@ import { extractClientIp } from "@backend/lib/validation.schemas";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function isValidIsoDate(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 export const Route = createFileRoute("/api/v1/leaves")({
   server: {
     handlers: {
@@ -66,7 +72,7 @@ export const Route = createFileRoute("/api/v1/leaves")({
         const endDate = typeof body.endDate === "string" ? body.endDate : "";
         const requestedCadetId = typeof body.cadetId === "string" ? body.cadetId : "";
 
-        if (!DATE_RE.test(startDate) || !DATE_RE.test(endDate) || endDate < startDate) {
+        if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate) || endDate < startDate) {
           return json(
             { success: false, error: "Valid start date and end date are required." },
             400,
