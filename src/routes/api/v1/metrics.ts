@@ -45,6 +45,21 @@ export const Route = createFileRoute("/api/v1/metrics")({
             admin.from("app_sessions").select("id", { count: "exact", head: true }),
           ]);
 
+          const queryError = [
+            enrollmentsRes.error,
+            enrolledRes.error,
+            pendingRes.error,
+            sdRes.error,
+            swRes.error,
+            eventsRes.error,
+            notificationsRes.error,
+            sessionsRes.error,
+          ].find(Boolean);
+          if (queryError) {
+            console.error("[metrics] count query failed:", queryError.message);
+            return json({ success: false, error: "Database unavailable" }, 500);
+          }
+
           const mem = process.memoryUsage();
           const memoryUsageMb = Math.round((mem.heapUsed / 1024 / 1024) * 100) / 100;
 

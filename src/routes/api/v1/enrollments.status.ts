@@ -67,7 +67,8 @@ export const Route = createFileRoute("/api/v1/enrollments/status")({
             .select("*")
             .maybeSingle();
 
-          if (error || !data) {
+          if (error) throw error;
+          if (!data) {
             return json(
               { success: false, error: "Enrollment record not found.", code: "NOT_FOUND" },
               404,
@@ -80,8 +81,9 @@ export const Route = createFileRoute("/api/v1/enrollments/status")({
           await invalidateCachePrefix("ncc:enrollment:");
           // Record security audit log entry
           await recordAuditLog({
-            actorId: gate.officerName || "officer",
-            actor: gate.officerName || "officer",
+            actorId: gate.actorId || gate.officerName || "officer",
+            actor: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
             action: "enrollment_status_change",
             target: id,
             details: `Status transitioned to ${patch.status || "updated"}`,
@@ -89,10 +91,11 @@ export const Route = createFileRoute("/api/v1/enrollments/status")({
           });
 
           return json({ success: true, data: { updated: mapped } });
-        } catch {
+        } catch (err) {
+          console.error("[enrollments/status] update failed:", err);
           return json(
-            { success: false, error: "Enrollment record not found.", code: "NOT_FOUND" },
-            404,
+            { success: false, error: "Failed to update enrollment status.", code: "DB_ERROR" },
+            500,
           );
         }
       },

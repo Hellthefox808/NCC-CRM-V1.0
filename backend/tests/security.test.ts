@@ -4,6 +4,7 @@ import {
   maskPublicRecord,
   sanitizePostgrestQuery,
   mapToCadetRecord,
+  filterDeliverableEmails,
   json,
   SECURITY_HEADERS,
 } from "../lib/ncc-db.ts";
@@ -320,5 +321,20 @@ describe("Security & Authorization Unit Tests", () => {
       new Request("https://localhost/api/v1/cadets"),
     );
     assert.equal(res.headers.get("X-Content-Type-Options"), "text/plain");
+  });
+
+  it("filterDeliverableEmails() removes invalid, blank, duplicate, and .invalid addresses", () => {
+    const out = filterDeliverableEmails([
+      "cadet@sbu.ac.in",
+      " cadet@sbu.ac.in ",
+      "synthetic@example.invalid",
+      "cadet-123@unverified.invalid",
+      "not-an-email",
+      "",
+      null,
+      undefined,
+      "ano@sbu.ac.in",
+    ]);
+    assert.deepEqual(out, ["cadet@sbu.ac.in", "ano@sbu.ac.in"]);
   });
 });

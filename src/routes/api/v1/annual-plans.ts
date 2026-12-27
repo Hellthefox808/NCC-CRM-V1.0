@@ -67,12 +67,17 @@ export const Route = createFileRoute("/api/v1/annual-plans")({
           return json({ success: false, error: "Title and targetMonth are required." }, 400);
         }
 
+        const planYear = body.planYear === undefined ? 2026 : Number(body.planYear);
+        if (!Number.isInteger(planYear) || planYear < 2000 || planYear > 2100) {
+          return json({ success: false, error: "planYear must be between 2000 and 2100." }, 400);
+        }
+
         try {
           const admin = await getAdmin();
           const { data, error } = await admin
             .from("annual_plans")
             .insert({
-              plan_year: Number(body.planYear) || 2026,
+              plan_year: planYear,
               title,
               category: (body.category as string) || "Training",
               target_month: targetMonth,

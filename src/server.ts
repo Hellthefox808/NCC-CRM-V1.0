@@ -89,13 +89,25 @@ function applyCorsHeaders(response: Response, origin: string | null): Response {
     "Content-Type, X-Requested-With, X-CSRF-Token, X-Request-ID, X-Client-Version, Idempotency-Key",
   );
   newHeaders.set("Access-Control-Allow-Credentials", "true");
-  newHeaders.set("X-Content-Type-Options", "nosniff");
-  newHeaders.set("X-Frame-Options", "SAMEORIGIN");
+  if (!newHeaders.has("X-Content-Type-Options")) {
+    newHeaders.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!newHeaders.has("X-Frame-Options")) {
+    newHeaders.set("X-Frame-Options", "SAMEORIGIN");
+  }
   newHeaders.set("X-XSS-Protection", "1; mode=block");
-  newHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  newHeaders.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  newHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
-  newHeaders.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  if (!newHeaders.has("Referrer-Policy")) {
+    newHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+  if (!newHeaders.has("Permissions-Policy")) {
+    newHeaders.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  }
+  if (!newHeaders.has("Strict-Transport-Security")) {
+    newHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+  }
+  if (!newHeaders.has("Content-Security-Policy")) {
+    newHeaders.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  }
   newHeaders.set("Vary", "Accept-Encoding, Origin");
 
   return new Response(response.body, {

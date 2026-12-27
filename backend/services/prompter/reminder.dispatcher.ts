@@ -1,4 +1,4 @@
-import { getAdmin } from "../../lib/ncc-db.ts";
+import { filterDeliverableEmails, getAdmin } from "../../lib/ncc-db.ts";
 import { queueEmailJobsBatch } from "../queue/queue.service.ts";
 
 export interface ReminderDispatcherPayload {
@@ -56,29 +56,26 @@ export async function dispatchReminder(payload: ReminderDispatcherPayload): Prom
           .from("cadet_enrollments")
           .select("email")
           .not("email", "is", null);
-        recipients = (cadets ?? [])
-          .map((c: Record<string, unknown>) => c.email as string)
-          .filter(Boolean);
+        recipients = filterDeliverableEmails(
+          (cadets ?? []).map((c: Record<string, unknown>) => c.email),
+        );
       }
 
-      // Default fallback recipient if list is empty
-      if (recipients.length === 0) {
-        recipients = ["cadet@sbu.ac.in"];
+      if (recipients.length > 0) {
+        const emailJobs = recipients.map((email) => ({
+          jobType: "sendReminder",
+          recipient: email,
+          payload: {
+            eventTitle: payload.eventTitle,
+            startTime: payload.startTime,
+            location: payload.location,
+            reminderTimeText: timeText,
+            eventId: payload.eventId,
+          },
+        }));
+
+        await queueEmailJobsBatch(emailJobs);
       }
-
-      const emailJobs = recipients.map((email) => ({
-        jobType: "sendReminder",
-        recipient: email,
-        payload: {
-          eventTitle: payload.eventTitle,
-          startTime: payload.startTime,
-          location: payload.location,
-          reminderTimeText: timeText,
-          eventId: payload.eventId,
-        },
-      }));
-
-      await queueEmailJobsBatch(emailJobs);
     }
 
     // 4. Update reminder status in DB to SENT

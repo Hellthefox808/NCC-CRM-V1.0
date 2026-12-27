@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
+import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
               status: "CANCELLED",
               cancelled_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
-              updated_by: gate.officerName || "Officer",
+              updated_by: gate.actorId || gate.officerName || "officer",
             })
             .eq("id", id)
             .select("*")
@@ -43,32 +44,36 @@ export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
             );
           }
 
+          await invalidateCachePrefix("ncc:calendar");
+
           // 1. Cancel pending Prompter reminders
           await prompterEngine.cancelEventReminders(id);
 
-          // 2. Non-blocking Async Cancellation Email Job
+          // 2. Non-blocking Async Cancellation Email Job (skip when no deliverable recipients exist)
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");
-          const recipients = (cadets ?? [])
-            .map((c: Record<string, unknown>) => c.email as string)
-            .filter(Boolean);
-          const emailTargets = recipients.length > 0 ? recipients : ["cadet@sbu.ac.in"];
+          const emailTargets = filterDeliverableEmails(
+            (cadets ?? []).map((c: Record<string, unknown>) => c.email),
+          );
 
-          const emailJobs = emailTargets.map((email) => ({
-            jobType: "sendEventCancelled",
-            recipient: email,
-            payload: {
-              eventTitle: event.title,
-              startTime: event.start_time,
-              reason,
-              eventId: event.id,
-            },
-          }));
+          if (emailTargets.length > 0) {
+            const emailJobs = emailTargets.map((email) => ({
+              jobType: "sendEventCancelled",
+              recipient: email,
+              payload: {
+                eventTitle: event.title,
+                startTime: event.start_time,
+                reason,
+                eventId: event.id,
+              },
+            }));
 
-          await queueEmailJobsBatch(emailJobs);
+            await queueEmailJobsBatch(emailJobs);
+          }
 
           // 3. Audit Log
           await recordAuditLog({
-            actorId: gate.officerName || "Officer",
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
             action: "CANCEL_CALENDAR_EVENT",
             target: id,
             details: `Cancelled calendar event '${event.title}'. Reason: ${reason}`,

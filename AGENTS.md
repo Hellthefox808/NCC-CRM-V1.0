@@ -61,10 +61,10 @@ Before initiating any task:
 - **Runtime**: Nitro 3.0 server engine compiling unified TypeScript ESM handlers for Node.js 22 and serverless edge.
 - **Validation**: All incoming mutation requests (`POST`, `PUT`, `PATCH`) must validate against strict Zod schemas.
 - **Error Handling**: Return structured JSON error envelopes with explicit HTTP status codes (`400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `429 Too Many Requests`, `500 Internal Server Error`). Never leak internal stack traces to clients.
-- **Real-Time Communications**: Socket.IO 4.8 engine with authenticated room isolation (`cadre:notifications`, `cadre:enrollments`, conversation rooms).
+- **Real-Time Communications**: Socket.IO was removed in PR #30 (`elite-hardening-e2e`). Notifications and messaging use authenticated HTTP endpoints with client refresh/polling.
 
 ### 3.3 Database & Storage (`backend/lib/`, `supabase/migrations/`)
-- **Primary Database**: Supabase PostgreSQL 15 accessed via Prisma ORM and Supabase Client.
+- **Primary Database**: Supabase PostgreSQL accessed via `@supabase/supabase-js` / `@supabase/ssr` / `@supabase/server` and `pg`. Prisma and MongoDB were removed in PR #30 (`elite-hardening-e2e`).
 - **Idempotent Migrations**: All database schema migrations in `supabase/migrations/` must be idempotent (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`).
 - **In-Memory Failover**: Database operations must degrade gracefully to in-memory mock stores (`cadetStore`, `memoryOtps`, `ChatStore`) when external databases are unreachable, preserving local dev and test availability.
 - **Row-Level Security (RLS)**: Enforce PostgreSQL RLS policies on all public-facing tables.
@@ -109,8 +109,8 @@ Every change must be validated proportionally to its blast radius:
 | :--- | :--- |
 | **Documentation Only** (`README.md`, `docs/*`) | 1. Review `git diff --check`.<br>2. Verify internal relative links.<br>3. Check shell commands against `package.json`.<br>4. Ensure no machine-specific paths (`file:///`). |
 | **Frontend Code** (`frontend/*`, UI components) | 1. `npm run lint`<br>2. `npm run typecheck`<br>3. Visual check across responsive viewports.<br>4. `npm run build` |
-| **Backend & API** (`backend/*`, `src/routes/api/*`) | 1. `npm run lint`<br>2. `npm run typecheck`<br>3. `npm test` (verify 206 tests pass)<br>4. `npm run build` |
-| **Database & Auth** (`supabase/*`, auth libraries) | 1. `npm run prisma:validate`<br>2. `npm test` (all tiers including Tier 1 & Tier 2)<br>3. Verify migration idempotency.<br>4. Additional security review. |
+| **Backend & API** (`backend/*`, `src/routes/api/*`) | 1. `npm run lint`<br>2. `npm run typecheck`<br>3. `npm test` (verify all unit tests pass)<br>4. `npm run scan:pii`<br>5. `npm run build` |
+| **Database & Auth** (`supabase/*`, auth libraries) | 1. `npm test` (all tiers including Tier 1 & Tier 2)<br>2. `npm run test:e2e`<br>3. `npm run scan:pii`<br>4. Verify migration idempotency.<br>5. Additional security review. |
 | **Infrastructure** (`Dockerfile`, `docker-compose.yml`, CI) | 1. Container configuration lint.<br>2. Check for committed fallback passwords.<br>3. Verify CI workflow syntax. |
 
 ---

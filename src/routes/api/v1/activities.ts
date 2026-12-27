@@ -94,11 +94,12 @@ export const Route = createFileRoute("/api/v1/activities")({
           await invalidateCachePrefix("ncc:activities");
 
           const { logAuditEvent } = await import("@backend/lib/audit-log.server");
-          logAuditEvent({
-            actor: "officer",
-            action: "cadet_modified",
+          await logAuditEvent({
+            actor: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
+            action: "activity_create",
             target: `activity:${data.id}`,
-            metadata: { title: body.title },
+            metadata: { title },
           });
 
           return json({ success: true, data: { activity: data } }, 201);

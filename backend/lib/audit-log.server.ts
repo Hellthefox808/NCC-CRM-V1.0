@@ -45,6 +45,7 @@ export type AuditAction =
   | "leave_decision"
   | "discipline_create"
   | "attendance_mark"
+  | "activity_create"
   | "photo_upload";
 
 export interface AuditEvent {

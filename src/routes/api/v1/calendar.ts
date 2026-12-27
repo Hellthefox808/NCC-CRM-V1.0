@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
@@ -93,8 +93,8 @@ export const Route = createFileRoute("/api/v1/calendar")({
               description: (body.description as string) || "",
               is_all_day: Boolean(body.isAllDay),
               status: (body.status as string) || "PUBLISHED",
-              created_by: "Officer",
-              updated_by: "Officer",
+              created_by: gate.actorId || gate.officerName || "officer",
+              updated_by: gate.actorId || gate.officerName || "officer",
             })
             .select("*")
             .single();
@@ -107,32 +107,34 @@ export const Route = createFileRoute("/api/v1/calendar")({
           // 1. Prompter Engine: Setup automated 24h, 2h, 30m, start reminders
           await prompterEngine.setupEventReminders(event.id, event.start_time);
 
-          // 3. Non-blocking Bulk Email Queue Dispatch
+          // 3. Non-blocking Bulk Email Queue Dispatch (skip when no deliverable recipients exist)
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");
-          const recipients = (cadets ?? [])
-            .map((c: Record<string, unknown>) => c.email as string)
-            .filter(Boolean);
-          const emailTargets = recipients.length > 0 ? recipients : ["cadet@sbu.ac.in"];
+          const emailTargets = filterDeliverableEmails(
+            (cadets ?? []).map((c: Record<string, unknown>) => c.email),
+          );
 
-          const emailJobs = emailTargets.map((email) => ({
-            jobType: "sendEventCreated",
-            recipient: email,
-            payload: {
-              eventTitle: event.title,
-              eventType: event.event_type,
-              startTime: event.start_time,
-              endTime: event.end_time,
-              location: event.location,
-              description: event.description,
-              eventId: event.id,
-            },
-          }));
+          if (emailTargets.length > 0) {
+            const emailJobs = emailTargets.map((email) => ({
+              jobType: "sendEventCreated",
+              recipient: email,
+              payload: {
+                eventTitle: event.title,
+                eventType: event.event_type,
+                startTime: event.start_time,
+                endTime: event.end_time,
+                location: event.location,
+                description: event.description,
+                eventId: event.id,
+              },
+            }));
 
-          await queueEmailJobsBatch(emailJobs);
+            await queueEmailJobsBatch(emailJobs);
+          }
 
           // 4. Audit Log
           await recordAuditLog({
-            actorId: "Officer",
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
             action: "CREATE_CALENDAR_EVENT",
             target: event.id,
             details: `Created calendar event '${event.title}'`,

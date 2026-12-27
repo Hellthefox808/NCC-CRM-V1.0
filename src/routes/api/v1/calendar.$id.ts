@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
+import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
@@ -103,7 +104,7 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
             is_all_day?: boolean;
           } = {
             updated_at: new Date().toISOString(),
-            updated_by: gate.officerName || "Officer",
+            updated_by: gate.actorId || gate.officerName || "officer",
           };
 
           if (typeof body.title === "string") updatePayload.title = body.title;
@@ -125,38 +126,42 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
 
           if (updateErr) throw updateErr;
 
+          await invalidateCachePrefix("ncc:calendar");
+
           // If start time changed, recalculate prompter reminders
           if (body.startTime && body.startTime !== existing.start_time) {
             await prompterEngine.updateEventReminders(id, body.startTime as string);
           }
 
-          // Non-blocking Async Update Email Job
+          // Non-blocking Async Update Email Job (skip when no deliverable recipients exist)
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");
-          const recipients = (cadets ?? [])
-            .map((c: Record<string, unknown>) => c.email as string)
-            .filter(Boolean);
-          const emailTargets = recipients.length > 0 ? recipients : ["cadet@sbu.ac.in"];
+          const emailTargets = filterDeliverableEmails(
+            (cadets ?? []).map((c: Record<string, unknown>) => c.email),
+          );
 
-          const emailJobs = emailTargets.map((email) => ({
-            jobType: "sendEventUpdated" as const,
-            recipient: email,
-            payload: {
-              eventTitle: updated.title,
-              oldStartTime: existing.start_time,
-              newStartTime: updated.start_time,
-              newEndTime: updated.end_time,
-              newLocation: updated.location,
-              changeSummary:
-                (body.changeSummary as string) || "Schedule updated by battalion officer.",
-              eventId: updated.id,
-            },
-          }));
+          if (emailTargets.length > 0) {
+            const emailJobs = emailTargets.map((email) => ({
+              jobType: "sendEventUpdated" as const,
+              recipient: email,
+              payload: {
+                eventTitle: updated.title,
+                oldStartTime: existing.start_time,
+                newStartTime: updated.start_time,
+                newEndTime: updated.end_time,
+                newLocation: updated.location,
+                changeSummary:
+                  (body.changeSummary as string) || "Schedule updated by battalion officer.",
+                eventId: updated.id,
+              },
+            }));
 
-          await queueEmailJobsBatch(emailJobs);
+            await queueEmailJobsBatch(emailJobs);
+          }
 
           // Audit Log
           await recordAuditLog({
-            actorId: gate.officerName || "Officer",
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
             action: "UPDATE_CALENDAR_EVENT",
             target: id,
             details: `Updated calendar event '${updated.title}'`,
@@ -185,9 +190,12 @@ export const Route = createFileRoute("/api/v1/calendar/$id")({
           const { error } = await admin.from("calendar_events").delete().eq("id", id);
           if (error) throw error;
 
+          await invalidateCachePrefix("ncc:calendar");
+
           // Audit Log
           await recordAuditLog({
-            actorId: gate.officerName || "Officer",
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
             action: "DELETE_CALENDAR_EVENT",
             target: id,
             details: `Deleted calendar event ${id}`,

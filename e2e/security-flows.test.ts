@@ -129,13 +129,16 @@ async function waitForHealth(): Promise<void> {
 before(
   async () => {
     if (!EXTERNAL_BASE_URL) {
+      // Spawn Vite's JS entry via Node directly so E2E works on Windows (no npx ENOENT)
+      // as well as POSIX without shell: true.
+      const viteBin = path.join(REPO_ROOT, "node_modules", "vite", "bin", "vite.js");
       server = spawn(
-        "npx",
-        ["vite", "dev", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
+        process.execPath,
+        [viteBin, "dev", "--port", String(PORT), "--host", "127.0.0.1", "--strictPort"],
         {
           cwd: REPO_ROOT,
           env: syntheticEnv(),
-          // Own process group so after() can kill npx + vite + children.
+          // Own process group so after() can kill vite + children.
           detached: process.platform !== "win32",
           stdio: ["ignore", "pipe", "pipe"],
         },

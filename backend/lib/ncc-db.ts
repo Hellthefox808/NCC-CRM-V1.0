@@ -183,6 +183,20 @@ export function mapNotification(row: CadetRow) {
   };
 }
 
+/** Filters a list of candidate email addresses down to unique deliverable (non-.invalid) emails. */
+export function filterDeliverableEmails(values: unknown[]): string[] {
+  const unique = new Set<string>();
+  for (const val of values) {
+    if (typeof val !== "string") continue;
+    const trimmed = val.trim();
+    const lower = trimmed.toLowerCase();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower) && !lower.endsWith(".invalid")) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique);
+}
+
 /** Standard security headers applied to every JSON API response. */
 export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
