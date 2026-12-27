@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
-import { emitCalendarEventCreated, emitNotification } from "@backend/services/socket/socket.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 
 export const Route = createFileRoute("/api/v1/calendar/$id/publish")({
@@ -37,20 +36,6 @@ export const Route = createFileRoute("/api/v1/calendar/$id/publish")({
 
           // Ensure prompter reminders exist
           await prompterEngine.setupEventReminders(event.id, event.start_time);
-
-          // Socket.IO Broadcast
-          emitCalendarEventCreated(event);
-          emitNotification({
-            id: `notif_pub_${event.id}`,
-            title: `Event Published: ${event.title}`,
-            category: "Calendar Update",
-            priority: "NORMAL",
-            date: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }),
-            body: `Event '${event.title}' is now published for ${new Date(event.start_time).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}.`,
-            read: false,
-            actionType: "schedule",
-            actionLabel: "View Event",
-          });
 
           // Audit Log
           await recordAuditLog({

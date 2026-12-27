@@ -8,36 +8,22 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const body = (await request.json().catch(() => ({}))) as {
-          token?: string;
-          password?: string;
-        };
-
-        const rawToken = body.token?.trim();
-        const password = body.password;
-
-        if (!rawToken || !password) {
-          return json(
-            { success: false, error: "Activation token and new password are required." },
-            400,
-          );
-        }
-
-        // Validate password against security rules
-        const { strongPasswordSchema } = await import("@backend/lib/validation.schemas");
-        const passValidation = strongPasswordSchema.safeParse(password);
-        if (!passValidation.success) {
+        const rawBody = await request.json().catch(() => ({}));
+        const { setPasswordSchema, validateRequestBody } =
+          await import("@backend/lib/validation.schemas");
+        const validation = validateRequestBody(setPasswordSchema, rawBody, "set password");
+        if (!validation.success) {
           return json(
             {
               success: false,
-              error:
-                passValidation.error.issues[0]?.message ||
-                "Password does not meet security requirements.",
+              error: validation.error || "Activation token and a strong password are required.",
               code: "WEAK_PASSWORD",
             },
             400,
           );
         }
+        const rawToken = validation.data.token;
+        const password = validation.data.password;
 
         try {
           const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -89,11 +75,23 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
               userEmail = user.email;
             }
 
-            // Mark token as used
-            await admin
+            // Atomically mark token as used (single-use under concurrency)
+            const { data: consumedRows } = await admin
               .from("account_activation_tokens")
               .update({ used_at: now })
-              .eq("id", tokRecord.id);
+              .eq("id", tokRecord.id)
+              .is("used_at", null)
+              .select("id");
+            if (!consumedRows || consumedRows.length === 0) {
+              return json(
+                {
+                  success: false,
+                  error: "This activation link has already been used.",
+                  code: "TOKEN_ALREADY_USED",
+                },
+                400,
+              );
+            }
           } else {
             // 2. Fallback to auth_otp_codes tokens
             const { consumeActivationToken } = await import("@backend/lib/auth-otp.server");
@@ -175,7 +173,7 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
             action: "SET_PORTAL_PASSWORD",
             actor: userIdentifier,
             target: userIdentifier,
-            ip: request.headers.get("x-forwarded-for") || "unknown",
+            ip: (await import("@backend/lib/validation.schemas")).extractClientIp(request),
             metadata: { identifier: userIdentifier },
           });
 
@@ -190,8 +188,7 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
           });
         } catch (err: unknown) {
           console.error("[Set Password Error]", err);
-          const errorMsg =
-            err instanceof Error ? err.message : "Failed to set password and activate account";
+          const errorMsg = "Failed to set password and activate account";
           return json(
             {
               success: false,

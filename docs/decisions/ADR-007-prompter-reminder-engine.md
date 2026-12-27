@@ -1,5 +1,11 @@
 # ADR-007: Prompter Durable Reminder Engine Architecture
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Status**: ACCEPTED  
 **Date**: August 11, 2026  
 **Context**: OWASP ASVS 5.0 V11 (Business Logic Security Requirements)

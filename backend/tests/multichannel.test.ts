@@ -33,7 +33,7 @@ describe("Multi-Channel Dispatch & 18-Digit Application Number Unit Tests", () =
     assert.equal(formatted, "192026-0812-98471625");
   });
 
-  it("sendMultiChannelApplicationConfirmation() dispatches Email, WhatsApp, and SMS notifications", async () => {
+  it("sendMultiChannelApplicationConfirmation() reports WhatsApp/SMS honestly as simulated (not sent)", async () => {
     const appNo = generate18DigitApplicationNo();
     const result = await sendMultiChannelApplicationConfirmation({
       applicationId: appNo,
@@ -46,8 +46,13 @@ describe("Multi-Channel Dispatch & 18-Digit Application Number Unit Tests", () =
     assert.ok(result.email);
     assert.ok(result.whatsapp);
     assert.ok(result.sms);
-    assert.equal(result.whatsapp.status, "DISPATCHED");
-    assert.equal(result.sms.status, "DISPATCHED");
+    // No WhatsApp/SMS gateway is configured: must not claim dispatch.
+    assert.equal(result.whatsapp.status, "SIMULATED_NOT_SENT");
+    assert.equal(result.sms.status, "SIMULATED_NOT_SENT");
+    assert.equal(result.whatsapp.success, false);
+    assert.equal(result.sms.success, false);
+    assert.equal(result.whatsapp.messageId, undefined);
+    assert.equal(result.sms.messageId, undefined);
   });
 
   it("cadetEnrollmentSchema validates real Form 1 submissions for SD and SW cadets", async () => {
@@ -58,7 +63,7 @@ describe("Multi-Channel Dispatch & 18-Digit Application Number Unit Tests", () =
       fullName: "Aditya Kumar Singh",
       gender: "SD",
       dob: "2005-04-12",
-      aadhaarNumber: "4829 1377 6541",
+      aadhaarNumber: "2000 0000 0003",
       mobile: "+91 98765 43210",
       email: "aditya.singh@sbu.ac.in",
       fatherName: "Rajesh Kumar Singh",
@@ -80,7 +85,7 @@ describe("Multi-Channel Dispatch & 18-Digit Application Number Unit Tests", () =
     assert.equal(res.success, true);
     if (res.success) {
       assert.equal(res.data.gender, "SD");
-      assert.equal(res.data.aadhaarNumber, "482913776541");
+      assert.equal(res.data.aadhaarNumber, "200000000003");
       assert.equal(res.data.mobile, "9876543210");
     }
 
@@ -88,7 +93,7 @@ describe("Multi-Channel Dispatch & 18-Digit Application Number Unit Tests", () =
       fullName: "Ananya Kumari",
       gender: "SW",
       dob: "2006-08-20",
-      aadhaarNumber: "551234998877",
+      aadhaarNumber: "200000000004",
       mobile: "9430112233",
       email: "ananya.kumari@sbu.ac.in",
       sbuCourse: "BCA",

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import { ChatService, type MemberRole } from "@backend/services/messaging/chat.service";
 import { resolveChatUser } from "@backend/lib/chat-auth.server";
@@ -13,7 +14,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         const targetId = typeof body.userId === "string" ? body.userId : "";
         const targetName = typeof body.name === "string" ? body.name : `Cadet (${targetId})`;
@@ -32,7 +38,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
           );
           return json({ success: true, data: { member } }, 201);
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to add member";
+          console.error("[api] request failed", err);
+          const msg = "Failed to add member";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }
@@ -47,7 +54,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
         const { id } = params;
         const url = new URL(request.url);
         const queryUserId = url.searchParams.get("userId");
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const targetUserId =
           queryUserId || (typeof body.userId === "string" ? body.userId : user.id);
 
@@ -59,7 +71,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
           );
           return json({ success: true, data: res });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to remove member";
+          console.error("[api] request failed", err);
+          const msg = "Failed to remove member";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }
@@ -72,7 +85,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const targetUserId = typeof body.userId === "string" ? body.userId : "";
         const newRole = body.memberRole as MemberRole | undefined;
 
@@ -89,7 +107,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/members
           );
           return json({ success: true, data: { member: updated } });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to update member role";
+          console.error("[api] request failed", err);
+          const msg = "Failed to update member role";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }

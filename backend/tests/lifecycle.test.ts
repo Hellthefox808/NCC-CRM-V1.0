@@ -8,7 +8,7 @@ describe("Controlled Cadet Lifecycle & Activation Unit Tests", () => {
   it("buildEnrollmentRow() sets default status to PENDING_ANO_REVIEW", () => {
     const rawForm = {
       fullName: "Ravi Kumar",
-      aadhaarNumber: "482913776541",
+      aadhaarNumber: "200000000003",
       sbuRollNo: "SBU232756",
       mobile: "9871203451",
       email: "ravi.kumar@sbu.ac.in",

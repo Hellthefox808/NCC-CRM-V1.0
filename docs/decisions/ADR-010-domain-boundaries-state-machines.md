@@ -1,5 +1,11 @@
 # ADR-010: Explicit Domain Boundaries & Formally Modeled State Machines
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Status**: ACCEPTED  
 **Date**: August 11, 2026  
 **Context**: Phase 01 Architecture & System Topology

@@ -8,6 +8,7 @@ import {
 } from "../lib/cache.server.ts";
 import { queueEmailJobsBatch } from "../services/queue/queue.service.ts";
 import { invalidateSessionCache } from "../lib/cadet-registry.server.ts";
+import { hashSessionToken, sessionCacheKey } from "../lib/auth-session.server.ts";
 
 describe("Multi-Tier Cache & High-Throughput Service Unit Tests", () => {
   beforeEach(() => {
@@ -131,13 +132,18 @@ describe("Multi-Tier Cache & High-Throughput Service Unit Tests", () => {
       };
     };
 
+    // Cache key carries only the SHA-256 hash, never the raw token.
+    const cacheKey = sessionCacheKey(sessionToken);
+    assert.equal(cacheKey, `ncc:session:${hashSessionToken(sessionToken)}`);
+    assert.ok(!cacheKey.includes(sessionToken));
+
     // First fetch populates cache
-    const s1 = await getOrSetCache(`ncc:session:${sessionToken}`, 300, fetchSession);
+    const s1 = await getOrSetCache(cacheKey, 300, fetchSession);
     assert.equal(fetchCount, 1);
     assert.equal(s1.email, "admin@sbu.ac.in");
 
     // Second fetch uses cache
-    const s2 = await getOrSetCache(`ncc:session:${sessionToken}`, 300, fetchSession);
+    const s2 = await getOrSetCache(cacheKey, 300, fetchSession);
     assert.equal(fetchCount, 1);
     assert.equal(s2.display_name, "ANO Officer");
 
@@ -145,7 +151,7 @@ describe("Multi-Tier Cache & High-Throughput Service Unit Tests", () => {
     await invalidateSessionCache(sessionToken);
 
     // Third fetch re-queries provider
-    const s3 = await getOrSetCache(`ncc:session:${sessionToken}`, 300, fetchSession);
+    const s3 = await getOrSetCache(cacheKey, 300, fetchSession);
     assert.equal(fetchCount, 2);
     assert.equal(s3.id, "sess_123");
 

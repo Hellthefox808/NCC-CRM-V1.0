@@ -69,3 +69,23 @@ desktop.ini
 .codelens/
 .llm-guardrail/
 
+# PII guards — real cadet roster/register exports must never be committed.
+# The tracked src/data/cadetRoster.json is a synthetic fixture only.
+*roster*.real.json
+*roster*.private.json
+*.pii.json
+*.pii.csv
+data/private/
+src/data/private/
+**/private-roster*/
+cadet-register-export*.json
+cadet-register-export*.csv
+!src/data/cadetRoster.json
+
+# Elite-hardening additions
+.vercel
+.output
+coverage/
+test-results/
+*.tsbuildinfo
+.env*.local

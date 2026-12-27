@@ -38,7 +38,19 @@ export async function getAdmin(): Promise<AdminClient> {
 
 export const CADET_COLUMNS = "*";
 
-/** DB row -> CadetRecord shape expected by the frontend. */
+/**
+ * Masks a sensitive identifier to its last 4 characters (Aadhaar, bank
+ * account). Applied to every API response/log output in this layer — full
+ * values never leave the server through these mappers.
+ */
+export function maskSensitiveTail(value: string | null | undefined): string {
+  if (!value) return "";
+  const compact = String(value).replace(/\s+/g, "");
+  if (compact.length <= 4) return compact;
+  return `${"•".repeat(Math.min(8, compact.length - 4))}${compact.slice(-4)}`;
+}
+
+/** DB row -> CadetRecord shape expected by the frontend. Aadhaar/bank masked. */
 export function mapToCadetRecord(row: CadetRow) {
   return {
     id: (row.id as string) || "",
@@ -47,7 +59,7 @@ export function mapToCadetRecord(row: CadetRow) {
     fullName: (row.full_name as string) || "",
     gender: (row.gender as "SD" | "SW") || "SD",
     dob: String(row.dob || ""),
-    aadhaarNumber: (row.aadhaar_number as string) || "",
+    aadhaarNumber: maskSensitiveTail(row.aadhaar_number as string),
     mobile: (row.mobile as string) || "",
     email: (row.email as string) || "",
     bloodGroup: (row.blood_group as string) || "",
@@ -85,7 +97,7 @@ export function mapToCadetRecord(row: CadetRow) {
     permanentAddress: (row.permanent_address as string) || "",
     pinCode: (row.pin_code as string) || "",
     bankName: (row.bank_name as string) || "",
-    accountNumber: (row.account_number as string) || "",
+    accountNumber: maskSensitiveTail(row.account_number as string),
     ifscCode: (row.ifsc_code as string) || "",
     guardianName: (row.guardian_name as string) || "",
     guardianRelation: (row.guardian_relation as string) || "",
@@ -121,7 +133,8 @@ export function buildEnrollmentRow(data: Record<string, unknown>) {
     dob: (data.dob as string) || "2000-01-01",
     aadhaar_number: (data.aadhaarNumber as string) || "",
     mobile: (data.mobile as string) || "",
-    email: (data.email as string) || `${data.aadhaarNumber || "cadet"}@sbu.ac.in`,
+    // Never derive an identifier from the Aadhaar number.
+    email: (data.email as string) || "",
     blood_group: (data.bloodGroup as string) || "O+",
     identification_mark: (data.identificationMark as string) || "NIL",
     status: "PENDING_ANO_REVIEW",
@@ -219,7 +232,12 @@ export function isRoleAuthorized(userRole: string | undefined, allowedRoles: Use
   return allowedRoles.includes(userRole as UserRole);
 }
 
-// ── In-Memory and DB Synchronized Models for Leaves & Discipline ─────────────────────
+// ── Leaves, discipline & cadet parade attendance (Supabase-backed) ──────────
+// Replaces the former in-memory arrays: records survive restarts and are
+// shared across instances. Tables: public.leaves, public.discipline_records,
+// public.cadet_attendance (migration 20261218120000_elite_hardening.sql).
+// RLS is deny-by-default; these run through the service-role client behind
+// authenticated routes that enforce ownership/officer access.
 
 export interface LeaveRecord {
   id: string;
@@ -246,83 +264,276 @@ export interface DisciplineRecord {
   officerName: string;
 }
 
-const MAX_MEMORY_RECORDS = 2000;
-const memoryLeaves: LeaveRecord[] = [];
-const memoryDiscipline: DisciplineRecord[] = [];
+export type AttendanceStatus = "present" | "absent" | "leave";
 
-export function clearMemoryLeaves(): void {
-  memoryLeaves.length = 0;
+export interface CadetAttendanceRecord {
+  id: string;
+  cadetId: string;
+  date: string;
+  session: string;
+  status: AttendanceStatus;
+  remarks: string;
+  markedBy: string;
 }
 
-export function clearMemoryDiscipline(): void {
-  memoryDiscipline.length = 0;
+interface DbQuery {
+  select: (cols?: string) => DbQuery;
+  eq: (col: string, value: unknown) => DbQuery;
+  order: (col: string, opts?: { ascending: boolean }) => DbQuery;
+  insert: (values: unknown) => DbQuery;
+  update: (values: unknown) => DbQuery;
+  upsert: (values: unknown, opts?: { onConflict: string }) => DbQuery;
+  single: () => Promise<{
+    data: Record<string, unknown> | null;
+    error: { message: string } | null;
+  }>;
+  maybeSingle: () => Promise<{
+    data: Record<string, unknown> | null;
+    error: { message: string } | null;
+  }>;
 }
 
-export function getMemoryLeaves(cadetId?: string): LeaveRecord[] {
-  if (cadetId) return memoryLeaves.filter((l) => l.cadetId === cadetId);
-  return [...memoryLeaves];
-}
-
-export function addMemoryLeave(
-  leave: Omit<LeaveRecord, "id" | "appliedOn" | "status"> & Partial<LeaveRecord>,
-): LeaveRecord {
-  const newLeave: LeaveRecord = {
-    id: leave.id || `LV-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-    cadetId: leave.cadetId,
-    cadetName: leave.cadetName || "NCC Cadet",
-    category: leave.category || "General",
-    startDate: leave.startDate,
-    endDate: leave.endDate,
-    reason: leave.reason || "",
-    status: leave.status || "Pending",
-    appliedOn: leave.appliedOn || new Date().toISOString().split("T")[0],
-    officerRemarks: leave.officerRemarks || "Under review by ANO Office SBU Company",
-    officerName: leave.officerName || "Pending Verification",
+async function dbTable(name: string): Promise<DbQuery> {
+  const admin = await getAdmin();
+  const table = (admin as unknown as { from: (table: string) => DbQuery }).from(name);
+  // Supabase query builders are thenable: returning one directly from this
+  // async function would let Promise resolution assimilate (execute) it, so
+  // `await dbTable(...)` would yield { data, error } instead of the builder
+  // and `.select` would not exist. Delegate through a non-thenable wrapper;
+  // chained calls return the real builder, which runList()/single() await.
+  return {
+    select: (cols?: string) => table.select(cols),
+    eq: (col: string, value: unknown) => table.eq(col, value),
+    order: (col: string, opts?: { ascending: boolean }) => table.order(col, opts),
+    insert: (values: unknown) => table.insert(values),
+    update: (values: unknown) => table.update(values),
+    upsert: (values: unknown, opts?: { onConflict: string }) => table.upsert(values, opts),
+    single: () => table.single(),
+    maybeSingle: () => table.maybeSingle(),
   };
-  memoryLeaves.unshift(newLeave);
-  if (memoryLeaves.length > MAX_MEMORY_RECORDS) {
-    memoryLeaves.length = MAX_MEMORY_RECORDS;
-  }
-  return newLeave;
 }
 
-export function updateMemoryLeave(
+async function runList(query: DbQuery): Promise<Record<string, unknown>[]> {
+  const { data, error } = await (query as unknown as Promise<{
+    data: Record<string, unknown>[] | null;
+    error: { message: string } | null;
+  }>);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/**
+ * Resolves which cadet's records a request may touch. Fail-closed: a cadet
+ * session without a linked cadetId gets no scope at all (never "all cadets"),
+ * and a cadet asking for someone else's records is denied.
+ */
+export function resolveCadetScope(input: {
+  officer: boolean;
+  ownCadetId?: string | null;
+  requestedCadetId?: string | null;
+}): { ok: boolean; cadetId?: string; status?: number; error?: string } {
+  const requested = input.requestedCadetId?.trim() || undefined;
+  if (input.officer) return { ok: true, cadetId: requested };
+  const own = input.ownCadetId?.trim() || undefined;
+  if (!own) {
+    return { ok: false, status: 403, error: "Session is not linked to a cadet record." };
+  }
+  if (requested && requested !== own) {
+    return { ok: false, status: 403, error: "Access denied" };
+  }
+  return { ok: true, cadetId: own };
+}
+
+function mapLeave(row: Record<string, unknown>): LeaveRecord {
+  return {
+    id: String(row.id ?? ""),
+    cadetId: String(row.cadet_enrollment_id ?? ""),
+    cadetName: String(row.cadet_name ?? ""),
+    category: String(row.category ?? "General"),
+    startDate: String(row.start_date ?? ""),
+    endDate: String(row.end_date ?? ""),
+    reason: String(row.reason ?? ""),
+    status: (row.status as LeaveRecord["status"]) || "Pending",
+    appliedOn: String(row.created_at ?? "").slice(0, 10),
+    officerRemarks: (row.officer_remarks as string) || undefined,
+    officerName: (row.officer_name as string) || undefined,
+  };
+}
+
+/** Officer (cadetId undefined) sees all; cadet scope must pass a cadetId. */
+export async function listLeaves(cadetId?: string | null): Promise<LeaveRecord[]> {
+  let query = (await dbTable("leaves")).select("*").order("created_at", { ascending: false });
+  if (cadetId) query = query.eq("cadet_enrollment_id", cadetId);
+  return (await runList(query)).map(mapLeave);
+}
+
+export async function createLeave(input: {
+  cadetId: string;
+  cadetName?: string;
+  category?: string;
+  startDate: string;
+  endDate: string;
+  reason?: string;
+}): Promise<LeaveRecord> {
+  if (!input.cadetId?.trim()) throw new Error("Cadet ID is required.");
+  const { data, error } = await (
+    await dbTable("leaves")
+  )
+    .insert({
+      cadet_enrollment_id: input.cadetId.trim(),
+      cadet_name: input.cadetName || "",
+      category: input.category || "General",
+      start_date: input.startDate,
+      end_date: input.endDate,
+      reason: input.reason || "",
+      status: "Pending",
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error(error?.message || "Failed to create leave.");
+  return mapLeave(data);
+}
+
+export async function updateLeaveStatus(
   id: string,
   status: "Approved" | "Rejected",
   remarks: string,
   officerName: string,
-): LeaveRecord | null {
-  const target = memoryLeaves.find((l) => l.id === id);
-  if (!target) return null;
-  target.status = status;
-  target.officerRemarks = remarks;
-  target.officerName = officerName;
-  return { ...target };
+  decidedBy?: string,
+): Promise<LeaveRecord | null> {
+  const { data, error } = await (
+    await dbTable("leaves")
+  )
+    .update({
+      status,
+      officer_remarks: remarks,
+      officer_name: officerName,
+      decided_by: decidedBy || officerName,
+      decided_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? mapLeave(data) : null;
 }
 
-export function getMemoryDiscipline(cadetId?: string): DisciplineRecord[] {
-  if (cadetId) return memoryDiscipline.filter((d) => d.cadetId === cadetId);
-  return [...memoryDiscipline];
-}
-
-export function addMemoryDiscipline(
-  entry: Omit<DisciplineRecord, "id"> & Partial<DisciplineRecord>,
-): DisciplineRecord {
-  const newEntry: DisciplineRecord = {
-    id: entry.id || `DISC-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-    cadetId: entry.cadetId,
-    cadetName: entry.cadetName || "Cadet",
-    type: entry.type || "Appreciation",
-    title: entry.title,
-    date: entry.date || new Date().toISOString().split("T")[0],
-    remarks: entry.remarks || "",
-    officerName: entry.officerName || "Capt. Dr. Animesh Roy (ANO)",
+function mapDiscipline(row: Record<string, unknown>): DisciplineRecord {
+  return {
+    id: String(row.id ?? ""),
+    cadetId: String(row.cadet_enrollment_id ?? ""),
+    cadetName: String(row.cadet_name ?? ""),
+    type: (row.type as DisciplineRecord["type"]) || "Appreciation",
+    title: String(row.title ?? ""),
+    date: String(row.record_date ?? ""),
+    remarks: String(row.remarks ?? ""),
+    officerName: String(row.officer_name ?? ""),
   };
-  memoryDiscipline.unshift(newEntry);
-  if (memoryDiscipline.length > MAX_MEMORY_RECORDS) {
-    memoryDiscipline.length = MAX_MEMORY_RECORDS;
-  }
-  return newEntry;
+}
+
+export async function listDiscipline(cadetId?: string | null): Promise<DisciplineRecord[]> {
+  let query = (await dbTable("discipline_records"))
+    .select("*")
+    .order("record_date", { ascending: false });
+  if (cadetId) query = query.eq("cadet_enrollment_id", cadetId);
+  return (await runList(query)).map(mapDiscipline);
+}
+
+export async function createDiscipline(input: {
+  cadetId: string;
+  cadetName?: string;
+  type: DisciplineRecord["type"];
+  title: string;
+  date: string;
+  remarks?: string;
+  officerName: string;
+  recordedBy?: string;
+}): Promise<DisciplineRecord> {
+  if (!input.cadetId?.trim()) throw new Error("Cadet ID is required.");
+  const { data, error } = await (
+    await dbTable("discipline_records")
+  )
+    .insert({
+      cadet_enrollment_id: input.cadetId.trim(),
+      cadet_name: input.cadetName || "",
+      type: input.type,
+      title: input.title,
+      record_date: input.date,
+      remarks: input.remarks || "",
+      officer_name: input.officerName,
+      recorded_by: input.recordedBy || input.officerName,
+    })
+    .select("*")
+    .single();
+  if (error || !data) throw new Error(error?.message || "Failed to create discipline record.");
+  return mapDiscipline(data);
+}
+
+function mapAttendance(row: Record<string, unknown>): CadetAttendanceRecord {
+  return {
+    id: String(row.id ?? ""),
+    cadetId: String(row.cadet_enrollment_id ?? ""),
+    date: String(row.attendance_date ?? ""),
+    session: String(row.session ?? "parade"),
+    status: (row.status as AttendanceStatus) || "absent",
+    remarks: String(row.remarks ?? ""),
+    markedBy: String(row.marked_by ?? ""),
+  };
+}
+
+export async function listCadetAttendance(input: {
+  cadetId?: string | null;
+  date?: string | null;
+}): Promise<CadetAttendanceRecord[]> {
+  let query = (await dbTable("cadet_attendance"))
+    .select("*")
+    .order("attendance_date", { ascending: false });
+  if (input.cadetId) query = query.eq("cadet_enrollment_id", input.cadetId);
+  if (input.date) query = query.eq("attendance_date", input.date);
+  return (await runList(query)).map(mapAttendance);
+}
+
+/** Officer marks (or re-marks) a session; unique cadet+date+session upserts. */
+export async function markCadetAttendance(input: {
+  date: string;
+  session?: string;
+  markedBy: string;
+  entries: Array<{ cadetId: string; status: AttendanceStatus; remarks?: string }>;
+}): Promise<CadetAttendanceRecord[]> {
+  if (!input.markedBy?.trim()) throw new Error("markedBy is required.");
+  if (!input.entries.length) throw new Error("At least one attendance entry is required.");
+  const rows = input.entries.map((entry) => {
+    if (!entry.cadetId?.trim()) throw new Error("Cadet ID is required for every entry.");
+    return {
+      cadet_enrollment_id: entry.cadetId.trim(),
+      attendance_date: input.date,
+      session: input.session || "parade",
+      status: entry.status,
+      remarks: entry.remarks || "",
+      marked_by: input.markedBy,
+      updated_at: new Date().toISOString(),
+    };
+  });
+  const query = (await dbTable("cadet_attendance"))
+    .upsert(rows, { onConflict: "cadet_enrollment_id,attendance_date,session" })
+    .select("*");
+  return (await runList(query)).map(mapAttendance);
+}
+
+/** Honest summary from real marks only; empty input yields zeros, not defaults. */
+export function summarizeAttendance(records: CadetAttendanceRecord[]) {
+  const present = records.filter((r) => r.status === "present").length;
+  const absent = records.filter((r) => r.status === "absent").length;
+  const leave = records.filter((r) => r.status === "leave").length;
+  const total = records.length;
+  return {
+    total,
+    present,
+    absent,
+    leave,
+    percentage: total ? Math.round((present / total) * 1000) / 10 : 0,
+  };
 }
 
 export { mapCadet } from "./cadet-registry.server.ts";

@@ -1,195 +1,55 @@
-name: Production Deployment & Verification Pipeline
-
+# Build verification only. This workflow does NOT deploy anything:
+# production deploys happen through Vercel (see vercel.json / CI_CD.md).
+name: Build Verification (no deployment)
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-  deployments: write
-
 concurrency:
-  group: production-deployment
-  cancel-in-progress: false
-
+  group: build-verification-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NODE_ENV: test
+  NITRO_PRESET: node-server
+  # Synthetic CI-only values; real deployments inject their own secrets.
+  SUPABASE_URL: https://ci-placeholder.supabase.co
+  VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+  SUPABASE_ANON_KEY: ci-placeholder-anon-key
+  VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+  SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+  OTP_SECRET: ci-only-otp-secret-not-for-production
+  TRUST_PROXY: "false"
 jobs:
-  build-artifact:
-    name: Build Immutable Production Artifact
+  build-and-smoke:
+    name: Build and smoke test (node-server)
     runs-on: ubuntu-latest
-    environment: production
+    timeout-minutes: 25
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22.x
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: "22.x"
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Validate Prisma Schema
-        run: npx prisma validate
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-
-      - name: Build Production Bundle
-        run: npm run build
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build
         env:
           NODE_ENV: production
-          NITRO_PRESET: node-server
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}
-
-      - name: Archive Production Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: production-output
-          path: .output
-          retention-days: 7
-
-  deploy-and-verify:
-    name: Deploy, Health Check & Smoke Test
-    needs: build-artifact
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Download Production Output
-        uses: actions/download-artifact@v4
-        with:
-          name: production-output
-          path: .output
-
-      - name: Setup Node.js 22.x
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22.x"
-          cache: "npm"
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Run Database Migrations
-        run: |
-          if [ -n "$DATABASE_URL" ]; then
-            echo "Running database migrations..."
-            npx prisma migrate deploy || exit 1
-          else
-            echo "DATABASE_URL not set; skipping database migration step."
-          fi
+      - name: Smoke test built server
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
-      - name: Deploy Production Container / Artifact
+          NODE_ENV: production
+          PORT: "3000"
         run: |
-          echo "Deploying verified immutable artifact (Commit: ${{ github.sha }})..."
-          # Container build verification for target deployment platform
-          docker build \
-            --build-arg VITE_SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}" \
-            --build-arg VITE_SUPABASE_ANON_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}" \
-            -t ncc-crm:${{ github.sha }} .
-          echo "Artifact container ncc-crm:${{ github.sha }} successfully prepared for deployment."
-          # Spin up container to verify deployment health and smoke endpoints
-          docker run -d --name prod-runtime -p 3000:3000 \
-            -e NODE_ENV=production \
-            -e PORT=3000 \
-            -e VITE_SUPABASE_URL="${{ secrets.VITE_SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}" \
-            -e VITE_SUPABASE_ANON_KEY="${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}" \
-            -e SUPABASE_URL="${{ secrets.SUPABASE_URL || 'https://qsrmzajadmmgqhfbxdwu.supabase.co' }}" \
-            -e SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_ru09YlOy1LNorCk6y-SD2w_daWCqr6U' }}" \
-            -e SUPABASE_SERVICE_ROLE_KEY="${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-            -e JWT_SECRET="${{ secrets.JWT_SECRET || 'ci-test-jwt-secret-key-32-chars-long' }}" \
-            -e SESSION_SECRET="${{ secrets.SESSION_SECRET || 'ci-test-session-secret-key-32-bytes' }}" \
-            -e MONGODB_URI="${{ secrets.MONGODB_URI }}" \
-            ncc-crm:${{ github.sha }}
-
-      - name: Automated Health Check Verification
-        run: |
-          echo "Executing production health check..."
-          if [ -n "$PROD_HEALTH_URL" ]; then
-            TARGET_HEALTH_URL="$PROD_HEALTH_URL"
-          else
-            TARGET_HEALTH_URL="http://localhost:3000/api/v1/health?type=liveness"
-          fi
-          echo "Target Health Check URL: $TARGET_HEALTH_URL"
-
-          # Attempt up to 5 retries with backoff for container / cold starts
-          MAX_RETRIES=5
-          RETRY_COUNT=0
-          SUCCESS=0
-
-          while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$TARGET_HEALTH_URL" || echo "000")
-            if [ "$HTTP_CODE" -eq 200 ]; then
-              echo "Health check PASSED (HTTP $HTTP_CODE) at $TARGET_HEALTH_URL"
-              SUCCESS=1
-              break
-            else
-              echo "Health check returned HTTP $HTTP_CODE, retrying in 5s... ($((RETRY_COUNT+1))/$MAX_RETRIES)"
-              RETRY_COUNT=$((RETRY_COUNT+1))
-              sleep 5
-            fi
+          node .output/server/index.mjs &
+          server_pid=$!
+          trap 'kill $server_pid || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api/v1/health >/dev/null; then break; fi
+            sleep 2
+            if [ "$i" = 30 ]; then echo "health endpoint did not become ready"; exit 1; fi
           done
-
-          if [ $SUCCESS -ne 1 ]; then
-            echo "::error::Production health check FAILED after $MAX_RETRIES attempts at $TARGET_HEALTH_URL"
-            docker logs prod-runtime || true
-            exit 1
-          fi
-        env:
-          PROD_HEALTH_URL: ${{ secrets.PROD_HEALTH_URL }}
-
-      - name: Automated Production Smoke Test
-        run: |
-          echo "Executing production smoke tests..."
-          if [ -n "$PROD_BASE_URL" ]; then
-            TARGET_BASE_URL="$PROD_BASE_URL"
-          else
-            TARGET_BASE_URL="http://localhost:3000"
-          fi
-          echo "Target Smoke Test Base URL: $TARGET_BASE_URL"
-
-          # 1. Verify SSR Frontend root serves valid HTML
-          ROOT_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$TARGET_BASE_URL/" || echo "000")
-          if [ "$ROOT_CODE" -eq 200 ] || [ "$ROOT_CODE" -eq 301 ] || [ "$ROOT_CODE" -eq 302 ]; then
-            echo "Smoke Test: SSR Root Page check PASSED (HTTP $ROOT_CODE)"
-          else
-            echo "::error::Smoke Test FAILED: SSR Root Page returned unexpected HTTP status $ROOT_CODE"
-            exit 1
-          fi
-
-          # 2. Verify API routing reachability
-          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" "$TARGET_BASE_URL/api/v1/enrollments/status/192026082163982382" || echo "000")
-          if [ "$STATUS_CODE" -eq 200 ] || [ "$STATUS_CODE" -eq 404 ]; then
-            echo "Smoke Test: Status Tracking API check PASSED (HTTP $STATUS_CODE)"
-          elif [ "$STATUS_CODE" -eq 500 ] && [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "Smoke Test: Status Tracking API routed cleanly to error boundary (HTTP 500 without configured database credentials)"
-          else
-            echo "::error::Smoke Test FAILED: Status Tracking API returned unexpected HTTP status $STATUS_CODE"
-            exit 1
-          fi
-
-          # Clean up container after successful test
-          docker stop prod-runtime || true
-          docker rm prod-runtime || true
-        env:
-          PROD_BASE_URL: ${{ secrets.PROD_BASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-
-      - name: Handle Deployment Failure & Rollback Notification
-        if: failure()
-        run: |
-          echo "::error::Production Deployment / Health Check failed! Initiating automated rollback procedures."
-          echo "Rollback Notice: Reverting traffic routing to previous known-good release tag / container."
-          docker logs prod-runtime || true
-          docker stop prod-runtime || true
-          docker rm prod-runtime || true
+          curl -fsS -o /dev/null http://localhost:3000/
+          echo "smoke test passed: /api/v1/health and / responded"

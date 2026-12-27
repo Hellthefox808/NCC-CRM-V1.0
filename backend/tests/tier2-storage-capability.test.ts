@@ -67,20 +67,21 @@ describe("Tier 2: Bucket Tokenisation & Storage Capability Security Tests", () =
   });
 
   describe("3. Upload Intent Creation & Size Ceilings", () => {
-    it("enforces maximum file size limit (10MB)", async () => {
-      // Valid size: 2MB
-      const valid = await createUploadIntent({
-        userId: "cadet-123",
-        userRole: "CADET",
-        resourceType: "APPLICATION_DOCUMENT",
-        resourceId: "app-123",
-        mimeType: "application/pdf",
-        sizeBytes: 2 * 1024 * 1024,
-      });
-      assert.ok(valid.uploadToken);
-      assert.ok(valid.objectKey);
-      assert.ok(!valid.objectKey.includes("..")); // No directory traversal
-      assert.equal(valid.bucket, "cadet-documents");
+    it("enforces maximum file size limit (10MB) and fails honestly when unconfigured", async () => {
+      // Valid-shaped request: no storage DB configured in tests, so it
+      // must throw rather than return a mock success.
+      await assert.rejects(
+        () =>
+          createUploadIntent({
+            userId: "cadet-123",
+            userRole: "CADET",
+            resourceType: "APPLICATION_DOCUMENT",
+            resourceId: "app-123",
+            mimeType: "application/pdf",
+            sizeBytes: 2 * 1024 * 1024,
+          }),
+        /Storage is not configured or unavailable|Failed to persist storage upload intent/,
+      );
 
       // Oversized: 15MB (>10MB ceiling for APPLICATION_DOCUMENT)
       await assert.rejects(async () => {

@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getAdmin, json, mapToCadetRecord } from "@backend/lib/ncc-db";
-import { invalidateCache, invalidateCachePrefix } from "@backend/lib/cache.server";
-import { emitStatusUpdated } from "@backend/services/socket/socket.server";
+import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 
 const VALID_CADET_STATUSES = new Set([
@@ -21,9 +20,14 @@ export const Route = createFileRoute("/api/v1/enrollments/status")({
         const gate = await requireOfficer(request);
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
-        const { id, status, remarks, enrollmentNo } = (await request
-          .json()
-          .catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const { boundedJsonObjectSchema, validateRequestBody } =
+          await import("@backend/lib/validation.schemas");
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "status update");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const { id, status, remarks, enrollmentNo } = validation.data as Record<string, unknown>;
 
         if (!id || typeof id !== "string") {
           return json({ success: false, error: "Enrollment id is required." }, 400);
@@ -74,36 +78,14 @@ export const Route = createFileRoute("/api/v1/enrollments/status")({
 
           // Invalidate Multi-tier cache so public search and roster queries immediately reflect the change
           await invalidateCachePrefix("ncc:enrollment:");
-          await invalidateCache(`ncc:enrollment:status:${id.toLowerCase()}`);
-          if (data.mobile) {
-            await invalidateCache(`ncc:enrollment:status:${String(data.mobile).toLowerCase()}`);
-          }
-          if (data.aadhaar_number) {
-            await invalidateCache(
-              `ncc:enrollment:status:${String(data.aadhaar_number).toLowerCase()}`,
-            );
-          }
-          if (data.enrollment_no) {
-            await invalidateCache(
-              `ncc:enrollment:status:${String(data.enrollment_no).toLowerCase()}`,
-            );
-          }
-
-          // Broadcast real-time status update to all connected officer/cadre sessions
-          emitStatusUpdated(mapped as unknown as Record<string, unknown>);
-
           // Record security audit log entry
           await recordAuditLog({
             actorId: gate.officerName || "officer",
             actor: gate.officerName || "officer",
             action: "enrollment_status_change",
             target: id,
-            details: `Status transitioned to ${patch.status || "updated"} with remarks: ${patch.officer_remarks || "none"}`,
-            metadata: {
-              status: patch.status,
-              enrollmentNo: patch.enrollment_no,
-              officerRemarks: patch.officer_remarks,
-            },
+            details: `Status transitioned to ${patch.status || "updated"}`,
+            metadata: { status: patch.status },
           });
 
           return json({ success: true, data: { updated: mapped } });

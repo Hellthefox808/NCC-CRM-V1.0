@@ -13,16 +13,27 @@ import {
 } from "../lib/audit-log.server.ts";
 
 describe("Security & Authorization Unit Tests", () => {
-  it("bearer() correctly extracts bearer tokens from Authorization headers or HttpOnly cookies", () => {
+  it("bearer() is cookie-only: Authorization header ignored, HttpOnly cookie extracted", () => {
     const req1 = new Request("https://localhost/api/v1/cadets", {
       headers: { authorization: "Bearer sess_abc123" },
     });
-    assert.equal(bearer(req1), "sess_abc123");
+    // Bearer auth removed: Authorization header alone yields no session.
+    assert.equal(bearer(req1), null);
 
     const reqCookie = new Request("https://localhost/api/v1/cadets", {
       headers: { cookie: "ncc_session=sess_cookie456; Other=value" },
     });
     assert.equal(bearer(reqCookie), "sess_cookie456");
+
+    // Even alongside a cookie, the Authorization header is ignored:
+    // the cookie value (not the header value) is the session identity.
+    const reqBoth = new Request("https://localhost/api/v1/cadets", {
+      headers: {
+        authorization: "Bearer sess_header_should_be_ignored",
+        cookie: "ncc_session=sess_cookie456; Other=value",
+      },
+    });
+    assert.equal(bearer(reqBoth), "sess_cookie456");
 
     const req2 = new Request("https://localhost/api/v1/cadets", {
       headers: { authorization: "Basic admin:secret" },
@@ -57,7 +68,7 @@ describe("Security & Authorization Unit Tests", () => {
       full_name: "Aditya Kumar Singh",
       gender: "SD",
       dob: "2006-04-18",
-      aadhaar_number: "482913776541",
+      aadhaar_number: "200000000003",
       mobile: "9871203451",
       email: "aditya.singh@sbu.ac.in",
       blood_group: "B+",
@@ -239,16 +250,15 @@ describe("Security & Authorization Unit Tests", () => {
     resetAuditTransports();
   });
 
-  it("initSocketServer enforces secure CORS settings and disallows credentials when origin is '*'", async () => {
-    const { initSocketServer } = await import("../services/socket/socket.server.ts");
-
-    delete process.env.VITE_WS_HOST;
-    const socketServerDefault = initSocketServer();
-    const serverWithOpts = socketServerDefault as unknown as {
-      opts?: { cors?: { origin?: string; credentials?: boolean } };
-    };
-    const optsDefault = serverWithOpts.opts?.cors;
-    assert.equal(optsDefault?.origin, "http://localhost:3000");
-    assert.equal(optsDefault?.credentials, true);
+  it("realtime socket server is removed (no unauthenticated broadcast surface)", async () => {
+    const { existsSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const path = (await import("node:path")).default;
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+    assert.equal(
+      existsSync(path.join(repoRoot, "backend/services/socket/socket.server.ts")),
+      false,
+    );
+    assert.equal(existsSync(path.join(repoRoot, "frontend/hooks/useSocket.ts")), false);
   });
 });

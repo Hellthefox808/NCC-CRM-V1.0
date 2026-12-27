@@ -1,4 +1,10 @@
 import { json } from "@backend/lib/ncc-db";
+import { sanitizeAiHistory } from "@backend/lib/auth-session.server";
+import {
+  aiChatSchema,
+  extractClientIp,
+  validateRequestBody,
+} from "@backend/lib/validation.schemas";
 
 const SYSTEM_PROMPT = `You are "Subedar Major AI Assistant" for 19 Jharkhand Battalion NCC (19 JHR BN NCC), Ranchi, under Bihar and Jharkhand Directorate, serving the Sarala Birla University (SBU) Ranchi NCC Company.
 Your mission is to provide accurate, authoritative, highly structured, encouraging, and patriotic guidance to prospective cadets, enrolled cadets, ANOs, and parents.
@@ -118,36 +124,39 @@ For enrollment applications, physical fitness benchmarks, camp details, or certi
 }
 
 export async function handleAiChatRequest(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  const rawMessage = typeof body.message === "string" ? body.message.trim() : "";
-  const history = Array.isArray(body.history)
-    ? (body.history as Array<{ role: "user" | "assistant"; content: string }>)
-    : [];
-  const lowLatency = Boolean(body.lowLatency);
-  const thinkingMode = body.thinkingMode !== false;
-
-  if (!rawMessage) {
-    return json({ success: false, error: "Message prompt is required." }, 400);
-  }
-
-  // Maximum Prompt Length Ceiling (1000 characters)
-  if (rawMessage.length > 1000) {
+  // Authenticated session required (cadet or officer); no anonymous quota burn.
+  const { requireCadetSession } = await import("@backend/lib/cadet-registry.server");
+  const gate = await requireCadetSession(request);
+  if (!gate.ok) {
     return json(
-      {
-        success: false,
-        error: "Message prompt exceeds maximum length of 1000 characters.",
-        code: "PROMPT_TOO_LONG",
-      },
-      400,
+      { success: false, error: "Sign-in required.", code: "UNAUTHORIZED" },
+      401,
+      { "Cache-Control": "private, no-store" },
     );
   }
 
-  const message = rawMessage;
+  const rawBody = await request.json().catch(() => ({}));
+  const validation = validateRequestBody(aiChatSchema, rawBody, "ai chat");
+  if (!validation.success) {
+    return json(
+      { success: false, error: validation.error, code: "VALIDATION_FAILED" },
+      400,
+    );
+  }
+  const message = validation.data.message;
+  // Client history is forced to user/assistant turns; injected system
+  // roles are dropped.
+  const history = sanitizeAiHistory(validation.data.history);
+  const lowLatency = Boolean(validation.data.lowLatency);
+  const thinkingMode = validation.data.thinkingMode !== false;
 
-  // Rate Limiting Protection (Max 10 requests per minute per IP)
-  const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  // Rate Limiting Protection (Max 10 requests per minute per IP + account)
+  const clientIp = extractClientIp(request);
   const { checkRateLimit } = await import("@backend/lib/rate-limiter.server");
-  const rateCheck = checkRateLimit(`ai_chat:${clientIp}`, { maxAttempts: 10, windowMs: 60000 });
+  const rateCheck = checkRateLimit(`ai_chat:${clientIp}:${gate.cadetId || gate.role || "user"}`, {
+    maxAttempts: 10,
+    windowMs: 60000,
+  });
   if (!rateCheck.allowed) {
     return json(
       {
@@ -186,7 +195,7 @@ export async function handleAiChatRequest(request: Request) {
   try {
     const formattedMessages = [
       { role: "system", content: SYSTEM_PROMPT },
-      ...history.slice(-6).map((h) => ({ role: h.role, content: String(h.content) })),
+      ...history.map((h) => ({ role: h.role, content: h.content })),
       { role: "user", content: message },
     ];
 

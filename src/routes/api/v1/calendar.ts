@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
-import { emitCalendarEventCreated, emitNotification } from "@backend/services/socket/socket.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 import { getOrSetCache, invalidateCachePrefix } from "@backend/lib/cache.server";
 
@@ -17,13 +16,20 @@ export const Route = createFileRoute("/api/v1/calendar")({
           const startDate = url.searchParams.get("start") || "none";
           const endDate = url.searchParams.get("end") || "none";
 
-          const cacheKey = `ncc:calendar:${statusFilter}:${typeFilter}:${startDate}:${endDate}`;
+          // Audience: unauthenticated/cadet see PUBLISHED only (the status
+          // param cannot widen this); officers may see drafts/cancelled.
+          const { requireOfficer } = await import("@backend/lib/cadet-registry.server");
+          const officerGate = await requireOfficer(request);
+          const audience = officerGate.ok ? "officer" : "public";
+          const cacheKey = `ncc:calendar:${audience}:${statusFilter}:${typeFilter}:${startDate}:${endDate}`;
 
           const events = await getOrSetCache(cacheKey, 60, async () => {
             const admin = await getAdmin();
-            let query = admin.from("calendar_events").select("*");
+            let query = admin.from("calendar_events").select("*").limit(100);
 
-            if (statusFilter !== "all") {
+            if (!officerGate.ok) {
+              query = query.eq("status", "PUBLISHED");
+            } else if (statusFilter !== "all") {
               query = query.eq("status", statusFilter);
             }
             if (typeFilter !== "all") {
@@ -47,7 +53,9 @@ export const Route = createFileRoute("/api/v1/calendar")({
               data: { events },
             },
             200,
-            { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" },
+            audience === "public"
+              ? { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" }
+              : { "Cache-Control": "private, no-store" },
           );
         } catch {
           return json({ success: false, error: "Failed to fetch calendar events" }, 500);
@@ -59,16 +67,17 @@ export const Route = createFileRoute("/api/v1/calendar")({
         const gate = await requireOfficer(request);
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-        const title = typeof body.title === "string" ? body.title : "";
-        const startTime = typeof body.startTime === "string" ? body.startTime : "";
-        const endTime = typeof body.endTime === "string" ? body.endTime : "";
-        if (!title || !startTime || !endTime) {
-          return json(
-            { success: false, error: "Title, startTime, and endTime are required." },
-            400,
-          );
+        const rawBody = await request.json().catch(() => ({}));
+        const { calendarEventSchema, validateRequestBody } =
+          await import("@backend/lib/validation.schemas");
+        const validation = validateRequestBody(calendarEventSchema, rawBody, "calendar event");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
         }
+        const body = validation.data as Record<string, unknown>;
+        const title = validation.data.title;
+        const startTime = validation.data.startTime;
+        const endTime = validation.data.endTime;
 
         try {
           const admin = await getAdmin();
@@ -97,20 +106,6 @@ export const Route = createFileRoute("/api/v1/calendar")({
 
           // 1. Prompter Engine: Setup automated 24h, 2h, 30m, start reminders
           await prompterEngine.setupEventReminders(event.id, event.start_time);
-
-          // 2. Real-time Socket.IO Broadcast
-          emitCalendarEventCreated(event);
-          emitNotification({
-            id: `notif_evt_${event.id}`,
-            title: `New Event: ${event.title}`,
-            category: "Training Schedule",
-            priority: "NORMAL",
-            date: new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }),
-            body: `A new ${event.event_type} event '${event.title}' has been scheduled for ${new Date(event.start_time).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} at ${event.location}.`,
-            read: false,
-            actionType: "schedule",
-            actionLabel: "View Details",
-          });
 
           // 3. Non-blocking Bulk Email Queue Dispatch
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");

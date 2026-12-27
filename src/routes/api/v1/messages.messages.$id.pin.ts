@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import { ChatService, chatStore } from "@backend/services/messaging/chat.service";
 import { resolveChatUser } from "@backend/lib/chat-auth.server";
@@ -13,7 +14,12 @@ export const Route = createFileRoute("/api/v1/messages/messages/$id/pin")({
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const isPinned = typeof body.isPinned === "boolean" ? body.isPinned : true;
         let convId = typeof body.conversationId === "string" ? body.conversationId : "";
 
@@ -34,7 +40,8 @@ export const Route = createFileRoute("/api/v1/messages/messages/$id/pin")({
           const message = await ChatService.pinMessage(convId, id, user, isPinned);
           return json({ success: true, data: { message } });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to toggle pin state";
+          console.error("[api] request failed", err);
+          const msg = "Failed to toggle pin state";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }

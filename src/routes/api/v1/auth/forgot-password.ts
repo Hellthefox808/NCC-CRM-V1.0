@@ -1,5 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAdmin, json, sanitizePostgrestQuery } from "@backend/lib/ncc-db";
+import { getAdmin, json } from "@backend/lib/ncc-db";
+import { postgrestOrClause } from "@backend/lib/auth-session.server";
+import {
+  extractClientIp,
+  forgotPasswordSchema,
+  validateRequestBody,
+} from "@backend/lib/validation.schemas";
 import { issueActivationToken } from "@backend/lib/auth-otp.server";
 import { mailer } from "@backend/services/mail/mailer";
 import { checkRateLimitAsync } from "@backend/lib/rate-limiter.server";
@@ -8,11 +14,12 @@ export const Route = createFileRoute("/api/v1/auth/forgot-password")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const body = (await request.json().catch(() => ({}))) as { identifier?: string };
-        const rawIdentifier = (body.identifier || "").trim().toLowerCase();
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(forgotPasswordSchema, rawBody, "password recovery");
+        const rawIdentifier = validation.success ? validation.data.identifier.toLowerCase() : "";
 
         // Rate limit check
-        const ip = request.headers.get("x-forwarded-for") || "unknown";
+        const ip = extractClientIp(request);
         const rateLimitResult = await checkRateLimitAsync(`forgot_pass:${ip}`, {
           maxAttempts: 5,
           windowMs: 300 * 1000,
@@ -31,7 +38,7 @@ export const Route = createFileRoute("/api/v1/auth/forgot-password")({
         const genericSuccessMessage =
           "If an account matches the information provided, password recovery instructions will be sent to your registered email address.";
 
-        const cleanIdentifier = sanitizePostgrestQuery(rawIdentifier);
+        const cleanIdentifier = rawIdentifier;
         if (!cleanIdentifier) {
           return json({ success: true, message: genericSuccessMessage });
         }
@@ -59,7 +66,12 @@ export const Route = createFileRoute("/api/v1/auth/forgot-password")({
             const { data: user } = await admin
               .from("cadet_users")
               .select("cadet_id, email, application_id")
-              .or(`cadet_id.eq.${cleanIdentifier.toUpperCase()},email.eq.${cleanIdentifier}`)
+              .or(
+                [
+                  postgrestOrClause("cadet_id", "eq", cleanIdentifier.toUpperCase()),
+                  postgrestOrClause("email", "eq", cleanIdentifier),
+                ].join(","),
+              )
               .maybeSingle();
 
             if (user) {

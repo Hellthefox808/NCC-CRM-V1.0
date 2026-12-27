@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import { ChatService, type GroupType } from "@backend/services/messaging/chat.service";
 import { resolveChatUser } from "@backend/lib/chat-auth.server";
@@ -22,7 +23,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations")({
             data: { conversations, count: conversations.length },
           });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to list conversations";
+          console.error("[api] request failed", err);
+          const msg = "Failed to list conversations";
           return json({ success: false, error: msg }, 500);
         }
       },
@@ -36,7 +38,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations")({
           );
         }
 
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const type = (body.type as string) || "group";
 
         try {
@@ -80,7 +87,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations")({
             return json({ success: true, data: { conversation } }, 201);
           }
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to create conversation";
+          console.error("[api] request failed", err);
+          const msg = "Failed to create conversation";
           return json({ success: false, error: msg }, 400);
         }
       },

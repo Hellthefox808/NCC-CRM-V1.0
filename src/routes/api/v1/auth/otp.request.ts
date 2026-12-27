@@ -34,7 +34,7 @@ export const Route = createFileRoute("/api/v1/auth/otp/request")({
           );
         }
 
-        const { identifier, userType, purpose } = validation.data;
+        const { identifier, purpose } = validation.data;
         const clientIp = extractClientIp(request);
 
         // IP-Level Rate Limiting: Max 5 OTP requests per 10 minutes per IP
@@ -59,19 +59,20 @@ export const Route = createFileRoute("/api/v1/auth/otp/request")({
         const { issueOtp, maskDestination, OTP_TTL_MINUTES } =
           await import("@backend/lib/auth-otp.server");
 
+        // Destination is resolved from server records only; the client
+        // portal hint never selects an account type.
         let destination = "";
         let known = false;
 
-        if (userType === "admin") {
-          if (["admin", "ano.sbu", "admin@sbu.ac.in"].includes(identifier.toLowerCase())) {
-            destination = "admin@sbu.ac.in";
-            known = true;
-          }
+        const { findCadetByIdentifier } = await import("@backend/lib/cadet-registry.server");
+        const cadet = await findCadetByIdentifier(identifier).catch(() => null);
+        if (cadet) {
+          destination = cadet.email || cadet.mobile || "";
+          known = Boolean(destination);
         } else {
-          const { findCadetByIdentifier } = await import("@backend/lib/cadet-registry.server");
-          const cadet = await findCadetByIdentifier(identifier);
-          if (cadet) {
-            destination = cadet.email || cadet.mobile || "";
+          const { LEGACY_OFFICER_IDENTIFIERS } = await import("@backend/lib/auth-session.server");
+          if ((LEGACY_OFFICER_IDENTIFIERS as readonly string[]).includes(identifier)) {
+            destination = "admin@sbu.ac.in";
             known = true;
           }
         }

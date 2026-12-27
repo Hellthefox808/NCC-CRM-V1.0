@@ -22,7 +22,7 @@ describe("E2E Pipeline & Data Connection Integration Tests", () => {
       fullName: "Vikramaditya Rathore",
       gender: "SD" as const,
       dob: "2004-11-15",
-      aadhaarNumber: "7890 1234 5678",
+      aadhaarNumber: "2000 0000 0005",
       mobile: "+91 98351 99887",
       email: "vikramaditya.rathore@sbu.ac.in",
       fatherName: "Devendra Singh Rathore",
@@ -67,7 +67,7 @@ describe("E2E Pipeline & Data Connection Integration Tests", () => {
     assert.equal(row.gender, "SD");
     assert.equal(row.sbu_roll_no, "SBU/BTECH/2024/042");
     assert.equal(row.status, "PENDING_ANO_REVIEW");
-    assert.equal(row.aadhaar_number, "789012345678");
+    assert.equal(row.aadhaar_number, "200000000005");
     assert.equal(row.mobile, "9835199887");
 
     // 3. Map DB row to CadetRecord interface

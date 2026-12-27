@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 import { queueEmailJobsBatch } from "@backend/services/queue/queue.service";
-import { emitCalendarEventCancelled } from "@backend/services/socket/socket.server";
 import { recordAuditLog } from "@backend/lib/audit-log.server";
 
 export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
@@ -14,7 +14,12 @@ export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
         const reason = (body.reason as string) || "Cancelled by battalion officer";
 
         try {
@@ -41,10 +46,7 @@ export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
           // 1. Cancel pending Prompter reminders
           await prompterEngine.cancelEventReminders(id);
 
-          // 2. Real-time Socket.IO Broadcast
-          emitCalendarEventCancelled(id, reason);
-
-          // 3. Non-blocking Async Cancellation Email Job
+          // 2. Non-blocking Async Cancellation Email Job
           const { data: cadets } = await admin.from("cadet_enrollments").select("email");
           const recipients = (cadets ?? [])
             .map((c: Record<string, unknown>) => c.email as string)
@@ -64,7 +66,7 @@ export const Route = createFileRoute("/api/v1/calendar/$id/cancel")({
 
           await queueEmailJobsBatch(emailJobs);
 
-          // 4. Audit Log
+          // 3. Audit Log
           await recordAuditLog({
             actorId: gate.officerName || "Officer",
             action: "CANCEL_CALENDAR_EVENT",

@@ -1,4 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
+import {
+  anoDecisionSchema,
+  extractClientIp,
+  validateRequestBody,
+} from "@backend/lib/validation.schemas";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { requireOfficer } from "@backend/lib/cadet-registry.server";
 import { queueEmailJob } from "@backend/services/queue/queue.service";
@@ -56,7 +61,7 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
             action: "REQUEST_APPLICATION_CORRECTION",
             actor: gate.officerName || "ANO",
             target: applicationId,
-            ip: request.headers.get("x-forwarded-for") || "unknown",
+            ip: extractClientIp(request),
             metadata: { remarks },
           });
 
@@ -67,7 +72,8 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
           });
         } catch (err: unknown) {
           console.error("[ANO Correction Error]", err);
-          const errorMsg = err instanceof Error ? err.message : "Failed to request correction";
+          console.error("[api] request failed", err);
+          const errorMsg = "Failed to request correction";
           return json({ success: false, error: errorMsg }, 500);
         }
       },

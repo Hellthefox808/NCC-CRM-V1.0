@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { messageBodySchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { json } from "@backend/lib/ncc-db";
 import {
   ChatService,
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/message
 
         const { id } = params;
         const url = new URL(request.url);
-        const limit = Number(url.searchParams.get("limit")) || 50;
+        const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit")) || 50));
         const beforeId = url.searchParams.get("beforeId") || undefined;
 
         try {
@@ -29,7 +30,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/message
             data: { messages, count: messages.length },
           });
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to load messages";
+          console.error("[api] request failed", err);
+          const msg = "Failed to load messages";
           const status = msg.includes("Unauthorized") ? 403 : 404;
           return json({ success: false, error: msg }, status);
         }
@@ -42,7 +44,12 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/message
         }
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(messageBodySchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         const content = typeof body.content === "string" ? body.content : "";
         const replyToId = typeof body.replyToId === "string" ? body.replyToId : undefined;
@@ -63,7 +70,8 @@ export const Route = createFileRoute("/api/v1/messages/conversations/$id/message
 
           return json({ success: true, data: { message } }, 201);
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : "Failed to send message";
+          console.error("[api] request failed", err);
+          const msg = "Failed to send message";
           const status = msg.includes("Unauthorized") ? 403 : 400;
           return json({ success: false, error: msg }, status);
         }

@@ -43,12 +43,19 @@ export interface EnrollmentFilters {
 
 export interface SystemMetrics {
   uptimeSeconds: number;
-  activeWebSocketClients: number;
-  totalRequests: number;
-  cacheHitRatioPercent: number;
-  averageLatencyMs: number;
   activeEnrollmentsCount: number;
+  totalApplications: number;
+  enrolledCount: number;
+  pendingCount: number;
+  sdCount: number;
+  swCount: number;
+  activeEventsCount: number;
+  notificationsCount: number;
+  activeSessionsCount: number;
   memoryUsageMb: number;
+  heapTotalMb: number;
+  rssMb: number;
+  cache: unknown;
 }
 
 // Typed Custom Error
@@ -115,20 +122,9 @@ export const dataCache = new QueryCache();
 // Centralized Enterprise Data Platform API SDK
 export class EnterpriseDataPlatform {
   private static BASE_URL = "/api/v1";
-  private static authToken: string | null =
-    typeof window !== "undefined" ? sessionStorage.getItem("ncc_auth_token") : null;
-
-  public static setAuthToken(token: string | null) {
-    this.authToken = token;
-    if (typeof window !== "undefined") {
-      if (token) sessionStorage.setItem("ncc_auth_token", token);
-      else sessionStorage.removeItem("ncc_auth_token");
-    }
-  }
-
-  public static getAuthToken(): string | null {
-    return this.authToken;
-  }
+  // Cookie-only session: the HttpOnly `ncc_session` cookie is sent via
+  // `credentials: "same-origin"`. No token is stored in JS-accessible
+  // storage or sent as a bearer header.
 
   public static clearCache(): void {
     dataCache.clear();
@@ -143,25 +139,32 @@ export class EnterpriseDataPlatform {
    */
   private static async request<T>(
     endpoint: string,
-    options: RequestInit = {},
+    options: RequestInit & { idempotencyKey?: string } = {},
     retries = 2,
     backoffMs = 300,
   ): Promise<ApiResponse<T>> {
+    const method = (options.method || "GET").toUpperCase();
+    // Non-idempotent requests are never auto-retried (a retry could
+    // double-submit an enrollment/message). Callers may pass an
+    // Idempotency-Key for servers that honour it; retry stays off.
+    const effectiveRetries = method === "GET" || method === "HEAD" ? retries : 0;
+    const { idempotencyKey, ...fetchOptions } = options;
     const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       "X-Request-ID": requestId,
       "X-Client-Version": "v3000",
-      ...(this.authToken ? { Authorization: `Bearer ${this.authToken}` } : {}),
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       ...((options.headers as Record<string, string>) || {}),
     };
 
     let lastError: unknown;
 
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    for (let attempt = 0; attempt <= effectiveRetries; attempt++) {
       try {
         const response = await fetch(`${this.BASE_URL}${endpoint}`, {
-          ...options,
+          ...fetchOptions,
+          credentials: "same-origin",
           headers,
         });
 
@@ -183,7 +186,7 @@ export class EnterpriseDataPlatform {
         if (err instanceof DataPlatformError && err.status >= 400 && err.status < 500) {
           throw err;
         }
-        if (attempt < retries) {
+        if (attempt < effectiveRetries) {
           await new Promise((r) => setTimeout(r, backoffMs * Math.pow(2, attempt)));
         }
       }
@@ -204,14 +207,12 @@ export class EnterpriseDataPlatform {
     password?: string;
   }): Promise<
     ApiResponse<{
-      token: string;
       userType: "cadet" | "admin";
       user: UserSessionProfile;
       expiresAt: string;
     }>
   > {
     const res = await this.request<{
-      token: string;
       userType: "cadet" | "admin";
       user: UserSessionProfile;
       expiresAt: string;
@@ -220,9 +221,8 @@ export class EnterpriseDataPlatform {
       body: JSON.stringify(payload),
     });
 
-    if (res.success && res.data?.token) {
-      this.setAuthToken(res.data.token);
-    }
+    // Cookie-only session: the server sets the HttpOnly cookie and returns
+    // no token in the body, so there is nothing to store client-side.
     return res;
   }
 
@@ -269,13 +269,11 @@ export class EnterpriseDataPlatform {
     try {
       const res = await this.request<{ message: string }>("/auth/logout", {
         method: "POST",
-        body: JSON.stringify({ token: this.authToken }),
+        body: JSON.stringify({}),
       });
-      this.setAuthToken(null);
       dataCache.clear();
       return res;
     } catch {
-      this.setAuthToken(null);
       dataCache.clear();
       return { success: true, message: "Logged out locally." };
     }
@@ -284,32 +282,57 @@ export class EnterpriseDataPlatform {
   /**
    * Submit New Cadet Enrollment
    */
-  static async submitEnrollment(
-    enrollmentData: Partial<CadetRecord>,
-  ): Promise<ApiResponse<{ enrollment: CadetRecord }>> {
+  static async submitEnrollment(enrollmentData: Partial<CadetRecord>): Promise<
+    ApiResponse<{
+      applicationNo: string;
+      status: string;
+      dispatches: { email: string; whatsapp: string; sms: string };
+    }>
+  > {
     dataCache.invalidatePattern("enrollments");
-    return this.request<{ enrollment: CadetRecord }>("/enrollments", {
+    return this.request<{
+      applicationNo: string;
+      status: string;
+      dispatches: { email: string; whatsapp: string; sms: string };
+    }>("/enrollments", {
       method: "POST",
       body: JSON.stringify(enrollmentData),
+      idempotencyKey:
+        typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : undefined,
     });
   }
 
   /**
    * Track Cadet Application Status
    */
-  static async trackStatus(query: string): Promise<ApiResponse<{ record: CadetRecord }>> {
-    const cacheKey = `status:${query.trim().toLowerCase()}`;
-    const cached = dataCache.get<CadetRecord>(cacheKey);
-    if (cached) return { success: true, data: { record: cached }, meta: { cacheHit: true } };
-
-    const res = await dataCache.deduplicate(cacheKey, () =>
-      this.request<{ record: CadetRecord }>(`/enrollments/status/${encodeURIComponent(query)}`),
-    );
-
-    if (res.success && res.data?.record) {
-      dataCache.set(cacheKey, res.data.record, 30000);
-    }
-    return res;
+  static async trackStatus(
+    applicationNumber: string,
+    dateOfBirth: string,
+  ): Promise<
+    ApiResponse<{
+      record: {
+        applicationNumber: string;
+        enrollmentNo?: string;
+        fullName: string;
+        status: string;
+        applicationDate: string;
+      };
+    }>
+  > {
+    // Both factors required server-side; DOB travels in the POST body and
+    // the result is not cached client-side.
+    return this.request<{
+      record: {
+        applicationNumber: string;
+        enrollmentNo?: string;
+        fullName: string;
+        status: string;
+        applicationDate: string;
+      };
+    }>(`/enrollments/status/${encodeURIComponent(applicationNumber.trim())}`, {
+      method: "POST",
+      body: JSON.stringify({ applicationNumber: applicationNumber.trim(), dateOfBirth }),
+    });
   }
 
   /**
@@ -413,10 +436,8 @@ export class EnterpriseDataPlatform {
   /**
    * Fetch Platform Health Status
    */
-  static async getHealth(): Promise<
-    ApiResponse<{ status: string; uptime: number; wsClients: number }>
-  > {
-    return this.request<{ status: string; uptime: number; wsClients: number }>("/health");
+  static async getHealth(): Promise<ApiResponse<{ status: string; timestamp: string }>> {
+    return this.request<{ status: string; timestamp: string }>("/health");
   }
 
   /**

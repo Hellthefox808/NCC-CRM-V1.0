@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { boundedJsonObjectSchema, validateRequestBody } from "@backend/lib/validation.schemas";
 import { getAdmin, json } from "@backend/lib/ncc-db";
 import { prompterEngine } from "@backend/services/prompter/prompter.service";
 
@@ -11,7 +12,12 @@ export const Route = createFileRoute("/api/v1/calendar/$id/reminders")({
         if (!gate.ok) return json({ success: false, error: gate.error }, gate.status);
 
         const { id } = params;
-        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+        const rawBody = await request.json().catch(() => ({}));
+        const validation = validateRequestBody(boundedJsonObjectSchema, rawBody, "request");
+        if (!validation.success) {
+          return json({ success: false, error: validation.error, code: "VALIDATION_FAILED" }, 400);
+        }
+        const body = validation.data as Record<string, unknown>;
 
         if (body.offsetMinutes === undefined) {
           return json({ success: false, error: "offsetMinutes is required" }, 400);
@@ -32,7 +38,7 @@ export const Route = createFileRoute("/api/v1/calendar/$id/reminders")({
           const reminderId = await prompterEngine.addCustomReminder(
             id,
             Number(body.offsetMinutes),
-            (body.channel as "EMAIL" | "SOCKET_IO" | "IN_APP" | "BOTH") || "BOTH",
+            (body.channel as "EMAIL" | "IN_APP" | "BOTH") || "BOTH",
             event.start_time,
             (body.recipientScope as "ALL_CADETS" | "PI_STAFF" | "OFFICERS") || "ALL_CADETS",
           );

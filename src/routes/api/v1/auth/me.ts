@@ -1,24 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { bearerToken, getAdmin, json } from "@backend/lib/ncc-db";
+import { getAdmin, json } from "@backend/lib/ncc-db";
 import { getOrSetCache } from "@backend/lib/cache.server";
 import { invalidateSessionCache } from "@backend/lib/cadet-registry.server";
+import {
+  hashSessionToken,
+  isOfficerRole,
+  sessionCacheKey,
+  sessionTokenFromRequest,
+} from "@backend/lib/auth-session.server";
 
 export const Route = createFileRoute("/api/v1/auth/me")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const token = bearerToken(request);
+        // Cookie-only identity; cache key and DB lookup use SHA-256(token).
+        const token = sessionTokenFromRequest(request);
         if (!token) {
           return json({ success: false, error: "Unauthorized.", code: "UNAUTHORIZED" }, 401);
         }
 
         try {
-          const session = await getOrSetCache(`ncc:session:${token}`, 300, async () => {
+          const session = await getOrSetCache(sessionCacheKey(token), 300, async () => {
             const admin = await getAdmin();
             const { data } = await admin
               .from("app_sessions")
               .select("*")
-              .eq("token", token)
+              .eq("token", hashSessionToken(token))
               .maybeSingle();
             return data ?? null;
           });
@@ -37,21 +44,26 @@ export const Route = createFileRoute("/api/v1/auth/me")({
             );
           }
 
-          return json({
-            success: true,
-            data: {
-              userType: session.role === "admin" ? "admin" : "cadet",
-              user: {
-                id: session.id,
-                name: session.display_name || session.email,
-                email: session.email,
-                role: session.role,
+          return json(
+            {
+              success: true,
+              data: {
+                userType: isOfficerRole(session.role) ? "admin" : "cadet",
+                user: {
+                  id: session.id,
+                  name: session.display_name || session.email,
+                  email: session.email,
+                  role: session.role,
+                },
+                expiresAt: new Date(session.expires_at).toISOString(),
               },
-              expiresAt: new Date(session.expires_at).toISOString(),
             },
-          });
-        } catch {
-          return json({ success: false, error: "Database error" }, 500);
+            200,
+            { "Cache-Control": "private, no-store" },
+          );
+        } catch (err) {
+          console.error("[auth/me] session lookup failed", err);
+          return json({ success: false, error: "Authentication system error." }, 500);
         }
       },
     },

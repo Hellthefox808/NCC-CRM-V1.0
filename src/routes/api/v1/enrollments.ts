@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { buildEnrollmentRow, getAdmin, json, mapToCadetRecord } from "@backend/lib/ncc-db";
 import {
-  buildEnrollmentRow,
-  getAdmin,
-  json,
-  mapToCadetRecord,
-  sanitizePostgrestQuery,
-} from "@backend/lib/ncc-db";
+  escapeIlikePattern,
+  parsePagination,
+  postgrestOrClause,
+} from "@backend/lib/auth-session.server";
 
 export const Route = createFileRoute("/api/v1/enrollments")({
   server: {
@@ -22,8 +21,7 @@ export const Route = createFileRoute("/api/v1/enrollments")({
         const search = url.searchParams.get("search");
         const sortBy = url.searchParams.get("sortBy");
         const order = url.searchParams.get("order");
-        const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10));
-        const limit = Math.max(1, parseInt(url.searchParams.get("limit") || "50", 10));
+        const { page, limit } = parsePagination(url.searchParams, 50, 100);
 
         const SORT_COLUMNS: Record<string, string> = {
           fullName: "full_name",
@@ -40,21 +38,14 @@ export const Route = createFileRoute("/api/v1/enrollments")({
 
           if (status) query = query.eq("status", status);
           if (gender) query = query.eq("gender", gender);
-          if (sbuCourse)
-            query = query.ilike("sbu_course", `%${sanitizePostgrestQuery(sbuCourse)}%`);
-          if (search) {
-            const q = sanitizePostgrestQuery(search.trim());
-            if (q) {
-              query = query.or(
-                [
-                  `full_name.ilike.%${q}%`,
-                  `id.ilike.%${q}%`,
-                  `enrollment_no.ilike.%${q}%`,
-                  `mobile.ilike.%${q}%`,
-                  `sbu_roll_no.ilike.%${q}%`,
-                ].join(","),
-              );
-            }
+          if (sbuCourse) query = query.ilike("sbu_course", `%${escapeIlikePattern(sbuCourse)}%`);
+          if (search && search.trim()) {
+            const q = search.trim().slice(0, 100);
+            query = query.or(
+              ["full_name", "id", "enrollment_no", "mobile", "sbu_roll_no"]
+                .map((column) => postgrestOrClause(column, "ilike", q, { contains: true }))
+                .join(","),
+            );
           }
 
           const sortColumn = (sortBy && SORT_COLUMNS[sortBy]) || "application_date";
@@ -66,6 +57,18 @@ export const Route = createFileRoute("/api/v1/enrollments")({
 
           const mapped = (data ?? []).map(mapToCadetRecord);
           const total = count ?? mapped.length;
+
+          const { auditRegisterAccess } = await import("@backend/lib/audit-log.server");
+          const { extractClientIp } = await import("@backend/lib/validation.schemas");
+          const audit = await auditRegisterAccess({
+            actorId: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
+            kind: "read",
+            target: "cadet_enrollments",
+            ip: extractClientIp(request),
+            recordCount: mapped.length,
+          });
+          if (!audit.ok) console.error("[enrollments] register-read audit failed:", audit.error);
 
           return json(
             {
@@ -150,11 +153,6 @@ export const Route = createFileRoute("/api/v1/enrollments")({
           const { invalidateCachePrefix } = await import("@backend/lib/cache.server");
           await invalidateCachePrefix("ncc:enrollment:");
 
-          // Real-Time WebSocket Emission to connected officer dashboards
-          const { emitEnrollmentSubmitted } =
-            await import("@backend/services/socket/socket.server");
-          emitEnrollmentSubmitted(mapped as unknown as Record<string, unknown>);
-
           // Structured Security Audit Log
           const { recordAuditLog } = await import("@backend/lib/audit-log.server");
           await recordAuditLog({
@@ -163,12 +161,8 @@ export const Route = createFileRoute("/api/v1/enrollments")({
             action: "enrollment_submit",
             target: mapped.id,
             ip: clientIp,
-            details: `New cadet enrollment Form 1 submitted by ${mapped.fullName} (${mapped.sbuCourse})`,
-            metadata: {
-              applicationId: mapped.id,
-              fullName: mapped.fullName,
-              sbuCourse: mapped.sbuCourse,
-            },
+            details: "New cadet enrollment Form 1 submitted",
+            metadata: { applicationId: mapped.id },
           });
 
           // Multi-Channel Dispatch: Email + WhatsApp + SMS with 18-digit Application Number
@@ -183,22 +177,28 @@ export const Route = createFileRoute("/api/v1/enrollments")({
             submissionDate: mapped.applicationDate || new Date().toISOString().split("T")[0],
           });
 
+          // Minimal response: application number + status + honest dispatch
+          // state only. No Aadhaar/bank/full record is echoed back.
           return json(
             {
               success: true,
-              message:
-                "NCC Enrollment Application submitted successfully! 18-digit Application Number generated and sent via Email, WhatsApp, and SMS.",
+              message: "NCC Enrollment Application submitted successfully.",
               data: {
-                enrollment: mapped,
                 applicationNo: mapped.id,
-                dispatches: dispatchResult,
+                status: mapped.status,
+                dispatches: {
+                  email: dispatchResult.email.success ? "sent" : "failed",
+                  whatsapp: dispatchResult.whatsapp.status.toLowerCase(),
+                  sms: dispatchResult.sms.status.toLowerCase(),
+                },
               },
             },
             201,
+            { "Cache-Control": "private, no-store" },
           );
         } catch (err: unknown) {
-          const message = err instanceof Error ? err.message : "Failed to submit enrollment.";
-          return json({ success: false, error: message }, 500);
+          console.error("[enrollments] submission failed", err);
+          return json({ success: false, error: "Failed to submit enrollment." }, 500);
         }
       },
     },

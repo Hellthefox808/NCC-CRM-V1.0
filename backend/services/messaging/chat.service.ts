@@ -1,22 +1,11 @@
 /**
  * ============================================================================
  * NCC CRM Platform — Enterprise Communication Hub & Collaboration Service
- * Subsystem: Real-Time Direct & Group Messaging Engine
+ * Subsystem: Direct & Group Messaging (REST; clients poll, no socket push)
  * Organization: 19 Jharkhand Battalion NCC, Ranchi | Sarala Birla University
  * ============================================================================
  */
 
-import {
-  emitChatMessage,
-  emitMessageUpdated,
-  emitMessageDeleted,
-  emitMessageReaction,
-  emitConversationUpdated,
-  emitPollUpdated,
-  emitMessagePinned,
-  emitMemberChanged,
-  emitMessageConvertedToTask,
-} from "@backend/services/socket/socket.server";
 import { getAdmin } from "@backend/lib/ncc-db";
 
 export type ConversationType = "direct" | "group" | "channel";
@@ -601,10 +590,6 @@ export class ChatService {
     chatStore.messages.set(convId, []);
 
     // Broadcast new conversation to both participants
-    emitConversationUpdated(convId, newConv as unknown as Record<string, unknown>, [
-      user1.id,
-      user2.id,
-    ]);
 
     return newConv;
   }
@@ -707,10 +692,6 @@ export class ChatService {
     };
 
     chatStore.messages.set(convId, [sysMsg]);
-
-    // Broadcast new conversation event
-    const recipientIds = members.map((m) => m.userId);
-    emitConversationUpdated(convId, newConv as unknown as Record<string, unknown>, recipientIds);
 
     return newConv;
   }
@@ -842,10 +823,6 @@ export class ChatService {
       member.lastReadAt = now;
     }
 
-    // Broadcast real-time message event via Socket.IO
-    const recipientUserIds = members.filter((m) => m.userId !== sender.id).map((m) => m.userId);
-    emitChatMessage(conversationId, newMsg as unknown as Record<string, unknown>, recipientUserIds);
-
     return newMsg;
   }
 
@@ -878,7 +855,6 @@ export class ChatService {
     target.isEdited = true;
     target.editedAt = new Date().toISOString();
 
-    emitMessageUpdated(conversationId, target as unknown as Record<string, unknown>);
     return target;
   }
 
@@ -910,7 +886,6 @@ export class ChatService {
     target.attachments = [];
     target.deletedAt = new Date().toISOString();
 
-    emitMessageDeleted(conversationId, messageId);
     return { success: true, messageId };
   }
 
@@ -954,11 +929,6 @@ export class ChatService {
         users: [user],
       });
     }
-
-    emitMessageReaction(conversationId, {
-      messageId,
-      reactions: target.reactions,
-    });
 
     return target.reactions;
   }
@@ -1160,13 +1130,6 @@ export class ChatService {
       messageType: pollMessage.messageType,
     };
 
-    const recipientUserIds = members.filter((m) => m.userId !== creator.id).map((m) => m.userId);
-    emitChatMessage(
-      conversationId,
-      pollMessage as unknown as Record<string, unknown>,
-      recipientUserIds,
-    );
-
     return pollMessage;
   }
 
@@ -1224,7 +1187,6 @@ export class ChatService {
     });
     poll.totalVotes = totalVotes;
 
-    emitPollUpdated(conversationId, messageId, poll as unknown as Record<string, unknown>);
     return poll;
   }
 
@@ -1271,7 +1233,6 @@ export class ChatService {
     target.pinnedAt = isPinned ? new Date().toISOString() : null;
     target.pinnedBy = isPinned ? user.name : null;
 
-    emitMessagePinned(conversationId, messageId, isPinned);
     return target;
   }
 
@@ -1368,14 +1329,6 @@ export class ChatService {
     msgs.push(sysMsg);
     chatStore.messages.set(conversationId, msgs);
 
-    emitMemberChanged(conversationId, memberRecord as unknown as Record<string, unknown>, "add");
-    emitChatMessage(conversationId, sysMsg as unknown as Record<string, unknown>);
-    emitConversationUpdated(
-      conversationId,
-      conv as unknown as Record<string, unknown>,
-      members.map((m) => m.userId),
-    );
-
     return memberRecord;
   }
 
@@ -1448,14 +1401,6 @@ export class ChatService {
     msgs.push(sysMsg);
     chatStore.messages.set(conversationId, msgs);
 
-    emitMemberChanged(conversationId, target as unknown as Record<string, unknown>, "remove");
-    emitChatMessage(conversationId, sysMsg as unknown as Record<string, unknown>);
-    emitConversationUpdated(
-      conversationId,
-      conv as unknown as Record<string, unknown>,
-      members.map((m) => m.userId),
-    );
-
     return { success: true, removedUserId: targetUserId };
   }
 
@@ -1492,7 +1437,6 @@ export class ChatService {
     }
 
     target.memberRole = newRole;
-    emitMemberChanged(conversationId, target as unknown as Record<string, unknown>, "update");
 
     return target;
   }
@@ -1555,9 +1499,6 @@ export class ChatService {
 
     msgs.push(sysMsg);
     chatStore.messages.set(conversationId, msgs);
-
-    emitMessageConvertedToTask(conversationId, messageId, taskPayload);
-    emitChatMessage(conversationId, sysMsg as unknown as Record<string, unknown>);
 
     return { taskId, message: target };
   }

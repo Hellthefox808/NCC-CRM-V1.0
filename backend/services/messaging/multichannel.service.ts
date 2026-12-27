@@ -4,6 +4,7 @@
  */
 
 import { mailer } from "@backend/services/mail/mailer";
+import { maskMobile } from "@backend/lib/auth-session.server";
 
 export interface MultiChannelDispatchPayload {
   applicationId: string; // 18-digit Application Number
@@ -56,42 +57,24 @@ export async function sendMultiChannelApplicationConfirmation(
     emailResult = { success: res.success, messageId: res.messageId, error: res.error };
   } catch (err: unknown) {
     console.error("[MultiChannel] Email Dispatch Error:", err);
-    const errorMsg = err instanceof Error ? err.message : "Email dispatch failed";
-    emailResult = { success: false, messageId: undefined, error: errorMsg };
+    emailResult = { success: false, messageId: undefined, error: "Email dispatch failed" };
   }
 
-  // 2. WhatsApp Dispatch (Simulated / WhatsApp Cloud API Integration)
-  const whatsappMessage = `🇮🇳 *19 JHARKHAND BATTALION NCC — SARALA BIRLA UNIVERSITY*
-
-Dear *${payload.fullName}*,
-Welcome to NCC! Your Cadet Enrollment Application for 2026-27 has been received.
-
-📋 *18-Digit Application Number*: ${payload.applicationId}
-📅 *Date*: ${dateStr}
-📍 *Unit*: 19 JHR BN NCC (SBU Sub-Unit)
-
-Track your application status anytime:
-${trackingUrl}
-
-Jai Hind! 🇮🇳`;
-
-  console.info(`[WhatsApp Dispatch] To: +91-${payload.mobile}\nMessage:\n${whatsappMessage}`);
-
+  // 2. WhatsApp / SMS are SIMULATED (no gateway configured): log only a
+  // masked destination, never the full mobile or message body, and report
+  // the dispatch honestly as not sent.
+  console.info(`[WhatsApp Simulated] To: ${maskMobile(payload.mobile)} (not sent)`);
   const whatsappResult = {
-    success: true,
-    messageId: `wa_msg_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-    status: "DISPATCHED",
+    success: false,
+    messageId: undefined as string | undefined,
+    status: "SIMULATED_NOT_SENT",
   };
 
-  // 3. SMS Dispatch (Simulated / DLT SMS Gateway Integration)
-  const smsMessage = `[19 JHR BN NCC] Dear ${payload.fullName}, your NCC enrollment application is submitted. 18-digit App No: ${payload.applicationId}. Track status: ${trackingUrl} - Jai Hind!`;
-
-  console.info(`[SMS Dispatch] To: +91-${payload.mobile}\nMessage:\n${smsMessage}`);
-
+  console.info(`[SMS Simulated] To: ${maskMobile(payload.mobile)} (not sent)`);
   const smsResult = {
-    success: true,
-    messageId: `sms_msg_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-    status: "DISPATCHED",
+    success: false,
+    messageId: undefined as string | undefined,
+    status: "SIMULATED_NOT_SENT",
   };
 
   return {

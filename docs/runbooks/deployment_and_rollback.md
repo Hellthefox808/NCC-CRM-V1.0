@@ -1,5 +1,11 @@
 # Runbook: Production Deployment & Zero-Downtime Rollback
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Component:** 19 Jharkhand Battalion NCC Command Centre Platform  
 **Target Environments:** Staging / Production Container Clusters (AWS ECS / Docker Swarm / Kubernetes / VPS)  
 **Strategy:** Rolling Zero-Downtime Deployment with Automated Upstream Drain  

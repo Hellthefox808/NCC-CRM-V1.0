@@ -12,7 +12,10 @@ const rootDir =
 
 export default defineConfig({
   nitro: {
-    preset: process.env.NITRO_PRESET || "node-server",
+    // On Vercel the preset must be "vercel" so Nitro emits .vercel/output;
+    // pin it from the platform env so a dashboard build-command override
+    // cannot silently produce an undeployable node-server bundle.
+    preset: process.env.VERCEL ? "vercel" : process.env.NITRO_PRESET || "node-server",
   },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).

@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  addMemoryLeave,
-  getMemoryLeaves,
+  createLeave,
   json,
-  updateMemoryLeave,
-  type LeaveRecord,
+  listLeaves,
+  resolveCadetScope,
+  updateLeaveStatus,
 } from "@backend/lib/ncc-db";
 import { extractClientIp } from "@backend/lib/validation.schemas";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const Route = createFileRoute("/api/v1/leaves")({
   server: {
@@ -14,78 +16,111 @@ export const Route = createFileRoute("/api/v1/leaves")({
       GET: async ({ request }) => {
         const { requireOfficer, requireCadetSession } =
           await import("@backend/lib/cadet-registry.server");
+        const requestedCadetId = new URL(request.url).searchParams.get("cadetId") || undefined;
 
-        const url = new URL(request.url);
-        const requestedCadetId = url.searchParams.get("cadetId") || undefined;
-
-        // Try officer auth first (full access)
         const officerGate = await requireOfficer(request);
         if (officerGate.ok) {
-          const leaves = getMemoryLeaves(requestedCadetId);
-          return json({ success: true, data: { leaves, count: leaves.length } });
+          try {
+            const leaves = await listLeaves(requestedCadetId);
+            return json({ success: true, data: { leaves, count: leaves.length } });
+          } catch {
+            return json({ success: false, error: "Failed to load leave records." }, 500);
+          }
         }
 
-        // Fall back to cadet session — can only view own records
         const cadetGate = await requireCadetSession(request);
         if (!cadetGate.ok) {
           return json({ success: false, error: "Authentication required" }, 401);
         }
-
-        // IDOR protection: cadets may only query their own records
-        const ownCadetId = cadetGate.cadetId ?? undefined;
-        if (requestedCadetId && requestedCadetId !== ownCadetId) {
-          const { recordSecurityEvent } = await import("@backend/services/ids/ids.service");
-          recordSecurityEvent({
-            eventType: "IDOR_ATTEMPT",
-            actorId: ownCadetId,
-            actorIp: extractClientIp(request),
-            details: { target: requestedCadetId, resource: "leaves" },
-          });
-          return json({ success: false, error: "Access denied" }, 403);
+        // Fail closed: unlinked cadet session (cadetId null) sees nothing.
+        const scope = resolveCadetScope({
+          officer: false,
+          ownCadetId: cadetGate.cadetId,
+          requestedCadetId,
+        });
+        if (!scope.ok) {
+          if (requestedCadetId && cadetGate.cadetId && requestedCadetId !== cadetGate.cadetId) {
+            const { recordSecurityEvent } = await import("@backend/services/ids/ids.service");
+            recordSecurityEvent({
+              eventType: "IDOR_ATTEMPT",
+              actorId: cadetGate.cadetId,
+              actorIp: extractClientIp(request),
+              details: { target: requestedCadetId, resource: "leaves" },
+            });
+          }
+          return json({ success: false, error: scope.error }, scope.status ?? 403);
         }
-
-        const leaves = getMemoryLeaves(ownCadetId);
-        return json({ success: true, data: { leaves, count: leaves.length } });
+        try {
+          const leaves = await listLeaves(scope.cadetId);
+          return json({ success: true, data: { leaves, count: leaves.length } });
+        } catch {
+          return json({ success: false, error: "Failed to load leave records." }, 500);
+        }
       },
 
       POST: async ({ request }) => {
         const { requireCadetSession, requireOfficer } =
           await import("@backend/lib/cadet-registry.server");
-
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-        const cadetId = typeof body.cadetId === "string" ? body.cadetId : "";
         const startDate = typeof body.startDate === "string" ? body.startDate : "";
         const endDate = typeof body.endDate === "string" ? body.endDate : "";
+        const requestedCadetId = typeof body.cadetId === "string" ? body.cadetId : "";
 
-        if (!startDate || !endDate || !cadetId) {
+        if (!DATE_RE.test(startDate) || !DATE_RE.test(endDate) || endDate < startDate) {
           return json(
-            { success: false, error: "Cadet ID, start date, and end date are required." },
+            { success: false, error: "Valid start date and end date are required." },
             400,
           );
         }
 
-        // Officers can submit on behalf of any cadet
         const officerGate = await requireOfficer(request);
+        let cadetId = requestedCadetId;
+        let actorId = officerGate.actorId;
+        let actorRole = officerGate.role;
         if (!officerGate.ok) {
-          // Cadets can only submit for themselves
           const cadetGate = await requireCadetSession(request);
           if (!cadetGate.ok) {
             return json({ success: false, error: "Authentication required" }, 401);
           }
-          if (cadetId !== cadetGate.cadetId) {
-            return json({ success: false, error: "Access denied" }, 403);
+          const scope = resolveCadetScope({
+            officer: false,
+            ownCadetId: cadetGate.cadetId,
+            requestedCadetId: requestedCadetId || undefined,
+          });
+          if (!scope.ok || !scope.cadetId) {
+            return json({ success: false, error: scope.error ?? "Access denied" }, 403);
           }
+          cadetId = scope.cadetId;
+          actorId = cadetGate.actorId;
+          actorRole = cadetGate.role;
+        }
+        if (!cadetId) {
+          return json({ success: false, error: "Cadet ID is required." }, 400);
         }
 
-        const newLeave = addMemoryLeave({
-          cadetId,
-          cadetName: (body.cadetName as string) || "NCC Cadet",
-          category: (body.category as string) || "General",
-          startDate,
-          endDate,
-          reason: (body.reason as string) || "",
-        });
-        return json({ success: true, data: { leave: newLeave } }, 201);
+        try {
+          const leave = await createLeave({
+            cadetId,
+            cadetName: typeof body.cadetName === "string" ? body.cadetName.slice(0, 100) : "",
+            category: typeof body.category === "string" ? body.category.slice(0, 60) : "General",
+            startDate,
+            endDate,
+            reason: typeof body.reason === "string" ? body.reason.slice(0, 1000) : "",
+          });
+          const { logAuditEvent } = await import("@backend/lib/audit-log.server");
+          const audit = await logAuditEvent({
+            actor: actorId || cadetId,
+            actorRole,
+            action: "leave_create",
+            target: `leave:${leave.id}`,
+            ip: extractClientIp(request),
+            metadata: { cadetId, startDate, endDate },
+          });
+          if (!audit.ok) console.error("[leaves] audit write failed:", audit.error);
+          return json({ success: true, data: { leave } }, 201);
+        } catch {
+          return json({ success: false, error: "Failed to submit leave application." }, 500);
+        }
       },
 
       PATCH: async ({ request }) => {
@@ -95,27 +130,41 @@ export const Route = createFileRoute("/api/v1/leaves")({
 
         const body = (await request.json().catch(() => ({}))) as {
           id?: string;
-          status?: "Approved" | "Rejected";
+          status?: string;
           remarks?: string;
-          officerName?: string;
         };
-
-        if (!body.id || !body.status) {
-          return json({ success: false, error: "Leave ID and status are required." }, 400);
+        if (!body.id || (body.status !== "Approved" && body.status !== "Rejected")) {
+          return json(
+            { success: false, error: "Leave ID and status (Approved|Rejected) are required." },
+            400,
+          );
         }
-
-        const updated = updateMemoryLeave(
-          body.id,
-          body.status,
-          body.remarks || "Updated by ANO Office",
-          body.officerName || "Capt. Dr. Animesh Roy (ANO)",
-        );
-
-        if (!updated) {
-          return json({ success: false, error: "Leave record not found." }, 404);
+        try {
+          // Officer identity comes from the session, never the request body.
+          const updated = await updateLeaveStatus(
+            body.id,
+            body.status,
+            (body.remarks || "Updated by ANO Office").slice(0, 1000),
+            gate.officerName || "Officer",
+            gate.actorId,
+          );
+          if (!updated) {
+            return json({ success: false, error: "Leave record not found." }, 404);
+          }
+          const { logAuditEvent } = await import("@backend/lib/audit-log.server");
+          const audit = await logAuditEvent({
+            actor: gate.actorId || gate.officerName || "officer",
+            actorRole: gate.role,
+            action: "leave_decision",
+            target: `leave:${updated.id}`,
+            ip: extractClientIp(request),
+            metadata: { cadetId: updated.cadetId, status: body.status },
+          });
+          if (!audit.ok) console.error("[leaves] audit write failed:", audit.error);
+          return json({ success: true, data: { leave: updated } });
+        } catch {
+          return json({ success: false, error: "Failed to update leave record." }, 500);
         }
-
-        return json({ success: true, data: { leave: updated } });
       },
     },
   },

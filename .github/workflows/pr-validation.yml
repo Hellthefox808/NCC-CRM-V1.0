@@ -12,6 +12,7 @@ jobs:
   pr-metadata-check:
     name: Validate PR Title & Scope
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Validate Conventional Commit PR Title
         uses: amannn/action-semantic-pull-request@v5
@@ -35,6 +36,7 @@ jobs:
   pr-size-gate:
     name: Check Pull Request Size
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4

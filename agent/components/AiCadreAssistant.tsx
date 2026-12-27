@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Send, Sparkles, User, X, RotateCcw, Shield, Award } from "lucide-react";
-import { EnterpriseDataPlatform } from "@backend/services/dataPlatform";
+import { DataPlatformError, EnterpriseDataPlatform } from "@backend/services/dataPlatform";
 
 interface AiCadreAssistantProps {
   isOpen: boolean;
@@ -54,6 +54,7 @@ export const AiCadreAssistant: React.FC<AiCadreAssistantProps> = ({ isOpen, onCl
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const quickPrompts = [
@@ -116,13 +117,22 @@ export const AiCadreAssistant: React.FC<AiCadreAssistantProps> = ({ isOpen, onCl
           timestamp: getFormattedTime(),
         },
       ]);
-    } catch {
+    } catch (err: unknown) {
+      const isUnauthorized =
+        (err instanceof DataPlatformError && err.status === 401) ||
+        (typeof err === "object" &&
+          err !== null &&
+          "status" in err &&
+          (err as { status?: unknown }).status === 401);
+      if (isUnauthorized) setNeedsSignIn(true);
       setMessages((prev) => [
         ...prev,
         {
           id: `ai-${Date.now()}`,
           sender: "ai",
-          text: "Jai Hind! Applications for NCC 19 Jharkhand Battalion at SBU Ranchi are open. Please contact Associate NCC Officer (ANO) at SBU campus.",
+          text: isUnauthorized
+            ? "Jai Hind! Please sign in to your cadet or officer account to use the AI assistant."
+            : "Jai Hind! Applications for NCC 19 Jharkhand Battalion at SBU Ranchi are open. Please contact Associate NCC Officer (ANO) at SBU campus.",
           timestamp: getFormattedTime(),
         },
       ]);
@@ -211,6 +221,22 @@ export const AiCadreAssistant: React.FC<AiCadreAssistantProps> = ({ isOpen, onCl
                 </motion.button>
               </div>
             </div>
+
+            {needsSignIn && (
+              <div
+                role="alert"
+                className="px-4 py-3 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-900 flex items-center justify-between gap-3 shrink-0"
+              >
+                <span>Sign-in required to chat with the AI assistant.</span>
+                <a
+                  href="/login"
+                  className="underline font-bold shrink-0"
+                  onClick={onClose}
+                >
+                  Sign in
+                </a>
+              </div>
+            )}
 
             {/* Message Thread */}
             <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-[#FFFBF7] text-xs sm:text-sm scrollbar-thin scrollbar-thumb-[#D6C5B3] scrollbar-track-transparent">

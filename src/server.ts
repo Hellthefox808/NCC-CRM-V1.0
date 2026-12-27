@@ -2,6 +2,7 @@ import "@backend/lib/error-capture";
 
 import { consumeLastCapturedError } from "@backend/lib/error-capture";
 import { renderErrorPage } from "@backend/lib/error-page";
+import { checkCsrf } from "@backend/lib/auth-session.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -44,21 +45,32 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
-export const ALLOWED_ORIGINS = [
-  "https://19th-jh-ncc-crm-v1-0.vercel.app",
-  "https://ncc.sbu.ac.in",
-  "http://localhost:3000",
-  "http://localhost:5173",
-  "http://127.0.0.1:3000",
-];
+export const ALLOWED_ORIGINS = ["https://19th-jh-ncc-crm-v1-0.vercel.app", "https://ncc.sbu.ac.in"];
 
 export function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
-  // Local development hostnames (any port)
-  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  const extra = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (extra.includes(origin)) return true;
+  // Localhost origins are trusted only outside production.
+  if (
+    process.env.NODE_ENV !== "production" &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+  ) {
+    return true;
+  }
   return false;
 }
+
+// CSP: eval-based script execution removed. `unsafe-inline` for scripts is retained only
+// because TanStack Start SSR emits inline hydration scripts and there is no
+// nonce plumbing yet; styles need it for inline style attributes/Tailwind.
+// Follow-up: nonce-based script-src, then drop script unsafe-inline.
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
 
 export function getCorsOrigin(origin: string | null): string {
   if (origin && isAllowedOrigin(origin)) {
@@ -74,7 +86,7 @@ function applyCorsHeaders(response: Response, origin: string | null): Response {
   newHeaders.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD");
   newHeaders.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Requested-With, X-CSRF-Token, X-Request-ID, X-Client-Version",
+    "Content-Type, X-Requested-With, X-CSRF-Token, X-Request-ID, X-Client-Version, Idempotency-Key",
   );
   newHeaders.set("Access-Control-Allow-Credentials", "true");
   newHeaders.set("X-Content-Type-Options", "nosniff");
@@ -83,10 +95,7 @@ function applyCorsHeaders(response: Response, origin: string | null): Response {
   newHeaders.set("Referrer-Policy", "strict-origin-when-cross-origin");
   newHeaders.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   newHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
-  newHeaders.set(
-    "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss: https:;",
-  );
+  newHeaders.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
   newHeaders.set("Vary", "Accept-Encoding, Origin");
 
   return new Response(response.body, {
@@ -109,17 +118,36 @@ export default {
           "Access-Control-Allow-Origin": allowOrigin,
           "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD",
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, X-Requested-With, X-CSRF-Token, X-Request-ID, X-Client-Version",
+            "Content-Type, X-Requested-With, X-CSRF-Token, X-Request-ID, X-Client-Version, Idempotency-Key",
           "Access-Control-Allow-Credentials": "true",
           "Access-Control-Max-Age": "86400",
           "X-Content-Type-Options": "nosniff",
           "X-Frame-Options": "SAMEORIGIN",
           "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
           "Referrer-Policy": "strict-origin-when-cross-origin",
-          "Content-Security-Policy":
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' ws: wss: https:;",
+          "Content-Security-Policy": CONTENT_SECURITY_POLICY,
         },
       });
+    }
+
+    // CSRF: cookie-authenticated mutating API routes require a same-origin
+    // Origin/Referer (see checkCsrf). Covers every /api/ handler centrally.
+    const pathname = new URL(request.url).pathname;
+    if (pathname.startsWith("/api/")) {
+      const csrf = checkCsrf(request);
+      if (!csrf.ok) {
+        return applyCorsHeaders(
+          new Response(
+            JSON.stringify({
+              success: false,
+              error: "Cross-site request blocked.",
+              code: "CSRF_BLOCKED",
+            }),
+            { status: 403, headers: { "content-type": "application/json" } },
+          ),
+          origin,
+        );
+      }
     }
 
     try {

@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { useRealtimeData } from "@frontend/hooks/useRealtimeData";
 import { EnterpriseDataPlatform } from "@backend/services/dataPlatform";
 import {
   Bell,
@@ -141,52 +140,9 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
   const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Handle incoming real-time broadcast via WebSocket
-  const handleRealtimeNotice = useCallback(
-    (newNotice: NotificationItem) => {
-      const categoryStr = (newNotice.category as string) || "Parade Order";
-      const validCategory: NotificationCategory = [
-        "Training Update",
-        "Assignment Reminder",
-        "Parade Order",
-        "Camp Notice",
-        "System Alert",
-      ].includes(categoryStr)
-        ? (categoryStr as NotificationCategory)
-        : "Parade Order";
-
-      const formattedNotice: NotificationItem = {
-        id: newNotice.id || `N_${Date.now()}`,
-        title: newNotice.title || "Unit Broadcast",
-        body: newNotice.body || "",
-        date: newNotice.date || "Just now",
-        read: false,
-        priority:
-          newNotice.priority === "Urgent" || (newNotice.priority as string) === "CRITICAL"
-            ? "Urgent"
-            : newNotice.priority === "High" || (newNotice.priority as string) === "HIGH"
-              ? "High"
-              : "Normal",
-        category: validCategory,
-        actionLabel: newNotice.actionLabel || "View Details",
-        actionType: (newNotice.actionType as NotificationItem["actionType"]) || "general",
-      };
-
-      setNotifications((prev) => [formattedNotice, ...prev]);
-      if (showToast) {
-        showToast(`📢 REAL-TIME BROADCAST: ${formattedNotice.title}`);
-      }
-    },
-    [showToast],
-  );
-
-  const { isConnected, latencyMs } = useRealtimeData({
-    channels: ["cadre:notifications"],
-    onNotificationBroadcast: handleRealtimeNotice,
-  });
-
-  // Fetch initial notifications from Enterprise Data Platform Engine
-  useEffect(() => {
+  // Fetch notifications from Enterprise Data Platform Engine.
+  // No realtime push: poll every 30s and offer manual refresh.
+  const refreshNotifications = useCallback(() => {
     EnterpriseDataPlatform.getNotifications()
       .then((res) => {
         if (res.success && res.data?.notifications?.length) {
@@ -230,7 +186,15 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
       .catch((e) => console.warn("Failed to load platform notifications:", e));
   }, []);
 
-  // Real-time unread count
+  useEffect(() => {
+    refreshNotifications();
+    const timer = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) refreshNotifications();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [refreshNotifications]);
+
+  // Unread count
   const unreadCount = useMemo(() => {
     return notifications.filter((n) => !n.read).length;
   }, [notifications]);
@@ -320,40 +284,6 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
     if (showToast) showToast("Notification removed");
   };
 
-  // Add simulated real-time update
-  const addSimulatedNotification = () => {
-    const isTraining = Math.random() > 0.5;
-    const newId = `N-${Date.now()}`;
-    const newNotice: NotificationItem = isTraining
-      ? {
-          id: newId,
-          title: "Real-time Training Update: Emergency Drill Callout",
-          body: "Special Section Formations & Ceremonial Salute practice scheduled for 05:30 PM today at SBU Quadrangle.",
-          date: "Just now",
-          read: false,
-          priority: "Urgent",
-          category: "Training Update",
-          actionLabel: "View Drill Schedule",
-          actionType: "schedule",
-          instructor: "Subedar Major B.S. Gurung",
-        }
-      : {
-          id: newId,
-          title: "Assignment Reminder: Fieldcraft & Section Battle Drills Test",
-          body: "A short 10-question evaluation on camouflage, concealment, and section signals has been assigned by ANO.",
-          date: "Just now",
-          read: false,
-          priority: "High",
-          category: "Assignment Reminder",
-          actionLabel: "Open Assignment",
-          actionType: "quiz",
-          dueDate: "Due Today",
-        };
-
-    setNotifications((prev) => [newNotice, ...prev]);
-    if (showToast) showToast(`New ${newNotice.category} broadcast received!`);
-  };
-
   const getCategoryIcon = (category: NotificationCategory) => {
     switch (category) {
       case "Training Update":
@@ -397,7 +327,7 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Real-time Header & Summary Card */}
+      {/* Header & Summary Card */}
       <div className="bg-gradient-to-r from-[#18181B] via-[#18181B] to-[#09090B] text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-blue-600/30 relative overflow-hidden">
         {/* Accent background elements */}
         <div className="absolute -top-12 -right-12 w-48 h-48 bg-blue-500/10 rounded-full blur-2xl pointer-events-none" />
@@ -412,7 +342,7 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center space-x-3">
               <span>Cadet Notifications & Reminders</span>
 
-              {/* Real-time Unread Badge */}
+              {/* Unread Badge */}
               {unreadCount > 0 ? (
                 <span className="relative inline-flex items-center">
                   <span className="bg-gradient-to-r from-red-500 to-blue-600 text-white text-xs font-black px-3 py-1 rounded-full shadow-lg border border-white/20 flex items-center space-x-1.5">
@@ -428,8 +358,8 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
             </h2>
 
             <p className="text-xs sm:text-sm text-zinc-300 max-w-2xl font-medium">
-              Live updates for battalion parade drills, weapon practice schedules, assignment due
-              dates, and official ANO office announcements.
+              Updates for battalion parade drills, weapon practice schedules, assignment due dates,
+              and official ANO office announcements.
             </p>
           </div>
 
@@ -438,11 +368,11 @@ export const NotificationsFeed: React.FC<NotificationsFeedProps> = ({
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              onClick={addSimulatedNotification}
+              onClick={refreshNotifications}
               className="bg-blue-500 hover:bg-blue-300 text-zinc-950 font-black px-4 py-2.5 rounded-2xl text-xs flex items-center space-x-2 shadow-lg cursor-pointer transition-all border border-blue-300"
             >
               <Zap className="w-4 h-4 text-zinc-950 fill-zinc-950" />
-              <span>Simulate Live Update</span>
+              <span>Refresh</span>
             </motion.button>
 
             {unreadCount > 0 && (

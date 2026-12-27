@@ -1,5 +1,11 @@
 # Testing Strategy, Test Fixtures & Quality Gates
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Platform:** 19 Jharkhand Battalion NCC Command Centre  
 **Test Harness:** Native Node.js Test Runner (`node:test`, `node:assert/strict`)  
 **Coverage Standard:** 100% of critical authentication, sanitization, concurrency, and lifecycle paths.  

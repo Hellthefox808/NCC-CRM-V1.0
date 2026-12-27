@@ -1,5 +1,11 @@
 # Architecture Baseline Report (Phase 00)
 
+> **Status (elite-hardening): historical/design document.** Parts of this
+> document describe superseded designs (e.g. Socket.IO realtime, Prisma,
+> MongoDB, or Netlify) that are not part of the current system. For the
+> current stack see the root `README.md`, `CI_CD.md`, and `SECURITY.md`.
+
+
 **Document Overview**: High-Level System Architecture, Domain Boundaries, Data Flows, and Subsystem Integration.
 
 ---

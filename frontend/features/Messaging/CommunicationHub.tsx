@@ -38,7 +38,6 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { EnterpriseDataPlatform } from "@backend/services/dataPlatform";
-import { useSocket } from "@frontend/hooks/useSocket";
 import { CreateGroupModal } from "./CreateGroupModal";
 import { NewDirectChatModal } from "./NewDirectChatModal";
 import { CreatePollModal } from "./CreatePollModal";
@@ -48,7 +47,6 @@ import type {
   Conversation,
   ChatMessage,
   ConversationMember,
-  PollData,
   MemberRole,
 } from "@backend/services/messaging/chat.service";
 
@@ -95,7 +93,6 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
   const [isSending, setIsSending] = useState(false);
-  const [typingCadet, setTypingCadet] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState<string | null>(null); // messageId or "composer"
   const [attachmentDraft, setAttachmentDraft] = useState<
     Array<{ id: string; name: string; url: string; sizeBytes: number; mimeType: string }>
@@ -115,9 +112,6 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Real-time Socket.IO Connection
-  const { isConnected, socket } = useSocket();
 
   // Scroll to bottom of message list
   const scrollToBottom = useCallback((smooth = true) => {
@@ -182,191 +176,32 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
         setIsLoadingMessages(false);
         setTimeout(() => scrollToBottom(false), 80);
       });
+  }, [selectedConvId, scrollToBottom]);
 
-    // Join Socket room
-    if (socket && isConnected) {
-      socket.emit("join_conversation", selectedConvId);
+  // No realtime push: poll the open conversation + list every 15s
+  // (skipped while the tab is hidden). Manual refresh is in the header.
+  const refreshChat = useCallback(async () => {
+    if (!selectedConvId) return;
+    try {
+      const [msgRes, convRes] = await Promise.all([
+        EnterpriseDataPlatform.listMessages(selectedConvId, { limit: 60 }),
+        EnterpriseDataPlatform.listConversations(),
+      ]);
+      if (msgRes.success && msgRes.data?.messages) setMessages(msgRes.data.messages);
+      if (convRes.success && convRes.data?.conversations)
+        setConversations(convRes.data.conversations);
+    } catch (err) {
+      console.error("Error refreshing chat data:", err);
     }
+  }, [selectedConvId]);
 
-    return () => {
-      if (socket && isConnected) {
-        socket.emit("leave_conversation", selectedConvId);
-      }
-    };
-  }, [selectedConvId, socket, isConnected, scrollToBottom]);
-
-  // Handle Real-time Socket Events
   useEffect(() => {
-    if (!socket) return;
-
-    const handleNewMessage = (payload: { conversationId: string; message: ChatMessage }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === payload.message.id)) return prev;
-          return [...prev, payload.message];
-        });
-        setTimeout(() => scrollToBottom(true), 50);
-        // Mark read immediately if viewing
-        EnterpriseDataPlatform.markConversationRead(selectedConvId, payload.message.id);
-      }
-
-      // Update last message in conversation list
-      setConversations((prev) =>
-        prev.map((c) => {
-          if (c.id === payload.conversationId) {
-            return {
-              ...c,
-              updatedAt: payload.message.createdAt,
-              lastMessage: {
-                id: payload.message.id,
-                content: payload.message.content,
-                senderName: payload.message.senderName,
-                createdAt: payload.message.createdAt,
-                messageType: payload.message.messageType,
-              },
-              unreadCount: payload.conversationId === selectedConvId ? 0 : c.unreadCount + 1,
-            };
-          }
-          return c;
-        }),
-      );
-    };
-
-    const handleMessageUpdate = (payload: { conversationId: string; update: ChatMessage }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === payload.update.id ? { ...m, ...payload.update } : m)),
-        );
-      }
-    };
-
-    const handleMessageDelete = (payload: { conversationId: string; messageId: string }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === payload.messageId
-              ? {
-                  ...m,
-                  isDeleted: true,
-                  content: "This message was deleted",
-                  attachments: [],
-                }
-              : m,
-          ),
-        );
-      }
-    };
-
-    const handleReaction = (payload: {
-      conversationId: string;
-      reaction: { messageId: string; reactions: ChatMessage["reactions"] };
-    }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === payload.reaction.messageId
-              ? { ...m, reactions: payload.reaction.reactions }
-              : m,
-          ),
-        );
-      }
-    };
-
-    const handleTyping = (data: {
-      conversationId: string;
-      userId: string;
-      userName: string;
-      isTyping: boolean;
-    }) => {
-      if (data.conversationId === selectedConvId && data.userId !== currentUser.id) {
-        if (data.isTyping) {
-          setTypingCadet(data.userName);
-        } else {
-          setTypingCadet(null);
-        }
-      }
-    };
-
-    const handlePollUpdated = (payload: {
-      conversationId: string;
-      messageId: string;
-      poll: PollData;
-    }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === payload.messageId ? { ...m, poll: payload.poll } : m)),
-        );
-      }
-    };
-
-    const handleMessagePinned = (payload: {
-      conversationId: string;
-      messageId: string;
-      isPinned: boolean;
-    }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) => (m.id === payload.messageId ? { ...m, isPinned: payload.isPinned } : m)),
-        );
-      }
-    };
-
-    const handleMemberChanged = (payload: {
-      conversationId: string;
-      member: ConversationMember;
-      changeType: "add" | "remove" | "update";
-    }) => {
-      if (payload.conversationId === selectedConvId) {
-        if (payload.changeType === "add") {
-          setActiveMembers((prev) =>
-            prev.some((m) => m.id === payload.member.id) ? prev : [...prev, payload.member],
-          );
-        } else if (payload.changeType === "remove") {
-          setActiveMembers((prev) => prev.filter((m) => m.userId !== payload.member.userId));
-        } else if (payload.changeType === "update") {
-          setActiveMembers((prev) =>
-            prev.map((m) => (m.userId === payload.member.userId ? { ...m, ...payload.member } : m)),
-          );
-        }
-      }
-    };
-
-    const handleMessageConvertedTask = (payload: {
-      conversationId: string;
-      messageId: string;
-      task: { taskId: string; title: string };
-    }) => {
-      if (payload.conversationId === selectedConvId) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === payload.messageId ? { ...m, convertedTaskId: payload.task.taskId } : m,
-          ),
-        );
-      }
-    };
-
-    socket.on("CHAT_MESSAGE_CREATED", handleNewMessage);
-    socket.on("CHAT_MESSAGE_UPDATED", handleMessageUpdate);
-    socket.on("CHAT_MESSAGE_DELETED", handleMessageDelete);
-    socket.on("CHAT_MESSAGE_REACTION", handleReaction);
-    socket.on("USER_TYPING", handleTyping);
-    socket.on("CHAT_POLL_UPDATED", handlePollUpdated);
-    socket.on("CHAT_MESSAGE_PINNED", handleMessagePinned);
-    socket.on("CHAT_MEMBER_CHANGED", handleMemberChanged);
-    socket.on("CHAT_MESSAGE_CONVERTED_TASK", handleMessageConvertedTask);
-
-    return () => {
-      socket.off("CHAT_MESSAGE_CREATED", handleNewMessage);
-      socket.off("CHAT_MESSAGE_UPDATED", handleMessageUpdate);
-      socket.off("CHAT_MESSAGE_DELETED", handleMessageDelete);
-      socket.off("CHAT_MESSAGE_REACTION", handleReaction);
-      socket.off("USER_TYPING", handleTyping);
-      socket.off("CHAT_POLL_UPDATED", handlePollUpdated);
-      socket.off("CHAT_MESSAGE_PINNED", handleMessagePinned);
-      socket.off("CHAT_MEMBER_CHANGED", handleMemberChanged);
-      socket.off("CHAT_MESSAGE_CONVERTED_TASK", handleMessageConvertedTask);
-    };
-  }, [socket, selectedConvId, currentUser.id, scrollToBottom]);
+    if (!selectedConvId) return;
+    const timer = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) void refreshChat();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [selectedConvId, refreshChat]);
 
   // Filter conversations
   const filteredConversations = conversations.filter((c) => {
@@ -424,11 +259,6 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
     setAttachmentDraft([]);
     setReplyingTo(null);
 
-    // Stop typing indicator
-    if (socket && selectedConvId) {
-      socket.emit("typing_stop", { conversationId: selectedConvId });
-    }
-
     try {
       const res = await EnterpriseDataPlatform.sendMessage(selectedConvId, {
         content,
@@ -459,15 +289,8 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
     }
   };
 
-  // Typing event emission
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setMessageText(e.target.value);
-    if (socket && selectedConvId) {
-      socket.emit("typing_start", {
-        conversationId: selectedConvId,
-        userName: currentUser.name,
-      });
-    }
   };
 
   // Reaction Toggle
@@ -626,12 +449,15 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
               <div>
                 <h2 className="text-sm font-black text-white leading-tight">Cadre Messages</h2>
                 <div className="flex items-center space-x-1.5 text-[10px] text-zinc-400">
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      isConnected ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
-                    }`}
-                  />
-                  <span>{isConnected ? "Live Battalion Sync" : "Connecting..."}</span>
+                  <span className="w-2 h-2 rounded-full bg-zinc-400" />
+                  <span>Refreshes every 15 seconds</span>
+                  <button
+                    type="button"
+                    onClick={() => void refreshChat()}
+                    className="underline hover:text-white cursor-pointer"
+                  >
+                    Refresh now
+                  </button>
                 </div>
               </div>
             </div>
@@ -828,13 +654,7 @@ export const CommunicationHub: React.FC<CommunicationHubProps> = ({
                     )}
                   </div>
                   <p className="text-[10px] text-zinc-400 truncate">
-                    {typingCadet ? (
-                      <span className="text-blue-400 font-bold animate-pulse">
-                        {typingCadet} is typing...
-                      </span>
-                    ) : (
-                      `${activeMembers.length || activeConversation.memberCount} cadre members • ${activeConversation.groupType} channel`
-                    )}
+                    {`${activeMembers.length || activeConversation.memberCount} cadre members • ${activeConversation.groupType} channel`}
                   </p>
                 </div>
               </div>

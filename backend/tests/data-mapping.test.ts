@@ -12,7 +12,7 @@ describe("Data Mapping & Transformation Unit Tests", () => {
       full_name: "Priya Kumari Mahto",
       gender: "SW",
       dob: "2006-09-02",
-      aadhaar_number: "551204889112",
+      aadhaar_number: "200000000001",
       mobile: "9955612340",
       email: "priya.mahto@sbu.ac.in",
       blood_group: "O+",
@@ -62,7 +62,7 @@ describe("Data Mapping & Transformation Unit Tests", () => {
       fullName: "Rohan Kumar",
       gender: "SD",
       dob: "2006-05-15",
-      aadhaarNumber: "998877665544",
+      aadhaarNumber: "200000000002",
       mobile: "9876543210",
       email: "rohan.kumar@sbu.ac.in",
       sbuCourse: "B.Tech CSE",
@@ -75,27 +75,28 @@ describe("Data Mapping & Transformation Unit Tests", () => {
 
     assert.match(row.id, /^19\d{16}$/);
     assert.equal(row.full_name, "Rohan Kumar");
-    assert.equal(row.aadhaar_number, "998877665544");
+    assert.equal(row.aadhaar_number, "200000000002");
     assert.equal(row.status, "PENDING_ANO_REVIEW");
     assert.equal(row.height_cm, 176);
   });
 
-  it("mapCadet() masks sensitive identifiers by default", () => {
+  it("mapCadet() always masks sensitive identifiers, even when reveal is requested", () => {
     const rawCadet = {
       id: "cadet_001",
       enrollment_id: "JH/26/SD/104512",
       full_name: "Aditya Kumar Singh",
       bank_account_number: "38812004551",
-      aadhaar_number: "482913776541",
+      aadhaar_number: "200000000003",
     };
 
     const masked = mapCadet(rawCadet, false);
     assert.equal(masked.bankAccountNumber, "•••••••4551");
-    assert.equal(masked.aadhaarNumber, "••••••••6541");
+    assert.equal(masked.aadhaarNumber, "••••••••0003");
 
-    const unmasked = mapCadet(rawCadet, true);
-    assert.equal(unmasked.bankAccountNumber, "38812004551");
-    assert.equal(unmasked.aadhaarNumber, "482913776541");
+    const revealAttempt = mapCadet(rawCadet, true);
+    assert.equal(revealAttempt.bankAccountNumber, masked.bankAccountNumber);
+    assert.equal(revealAttempt.aadhaarNumber, masked.aadhaarNumber);
+    assert.ok(!String(revealAttempt.aadhaarNumber).includes(rawCadet.aadhaar_number));
   });
 
   it("rosterRecords() returns the shipped unit nominal rolls", () => {
