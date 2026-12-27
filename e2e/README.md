@@ -15,8 +15,9 @@ npm run test:e2e
 
 By default the suite boots the app itself:
 
-- spawns `npx vite dev --port 4173 --host 127.0.0.1 --strictPort`
-  (dev server, chosen over the built `.output` server for CI simplicity —
+- spawns Vite's JS entrypoint (`node_modules/vite/bin/vite.js`) via `process.execPath`
+  with `--port 4173 --host 127.0.0.1 --strictPort` (cross-platform on Windows and POSIX
+  without `shell: true`, chosen over the built `.output` server for CI simplicity —
   no build step or Nitro preset needed);
 - with a fully synthetic environment: `SUPABASE_URL=https://example.invalid`,
   synthetic service-role/anon keys, `OTP_SECRET`/`SESSION_SECRET` synthetic,

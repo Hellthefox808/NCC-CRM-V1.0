@@ -337,4 +337,44 @@ describe("Security & Authorization Unit Tests", () => {
     ]);
     assert.deepEqual(out, ["cadet@sbu.ac.in", "ano@sbu.ac.in"]);
   });
+
+  it("mailer.sendMail() rejects synthetic .invalid and malformed recipients", async () => {
+    const { mailer } = await import("../services/mail/mailer.ts");
+    const invalidRes = await mailer.sendMail({
+      to: "cadet-123@unverified.invalid",
+      subject: "Test",
+      html: "<p>Nope</p>",
+    });
+    assert.equal(invalidRes.success, false);
+
+    const malformedRes = await mailer.sendMail({
+      to: "not-an-email",
+      subject: "Test",
+      html: "<p>Nope</p>",
+    });
+    assert.equal(malformedRes.success, false);
+  });
+
+  it("mailer.sendOtp() omits the OTP code from the email subject line", async () => {
+    const { mailer } = await import("../services/mail/mailer.ts");
+    const capturedSubjects: string[] = [];
+    const origSendMail = mailer.sendMail.bind(mailer);
+    mailer.sendMail = async (opts) => {
+      capturedSubjects.push(opts.subject);
+      return { success: true, messageId: "test-otp-subject" };
+    };
+    try {
+      const res = await mailer.sendOtp({
+        recipient: "cadet@sbu.ac.in",
+        otpCode: "849271",
+        purpose: "login",
+        ttlMinutes: 10,
+      });
+      assert.equal(res.success, true);
+      assert.equal(capturedSubjects.length, 1);
+      assert.equal(capturedSubjects[0].includes("849271"), false);
+    } finally {
+      mailer.sendMail = origSendMail;
+    }
+  });
 });

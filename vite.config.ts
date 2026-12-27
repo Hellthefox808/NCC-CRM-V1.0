@@ -26,6 +26,44 @@ export default defineConfig({
     ssr: {
       noExternal: ["lucide-react"],
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor-react",
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: "vendor-tanstack",
+                test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
+              },
+              {
+                name: "vendor-motion",
+                test: /[\\/]node_modules[\\/](framer-motion|motion|motion-dom|motion-utils)[\\/]/,
+              },
+              {
+                name: "vendor-charts",
+                test: /[\\/]node_modules[\\/](recharts|d3-.*)[\\/]/,
+              },
+              {
+                name: "vendor-radix",
+                test: /[\\/]node_modules[\\/]@radix-ui[\\/]/,
+              },
+              {
+                name: "vendor-icons",
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+              },
+              {
+                name: "vendor-forms",
+                test: /[\\/]node_modules[\\/](zod|react-hook-form|input-otp|react-day-picker|date-fns|sonner|canvas-confetti|vaul)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         "@frontend": path.resolve(rootDir, "./frontend"),

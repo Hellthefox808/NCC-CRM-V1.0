@@ -85,26 +85,44 @@ export type Database = {
         Row: {
           activity_id: string;
           caption: string | null;
+          content_type: string | null;
           created_at: string;
           id: string;
+          object_key: string | null;
           photo_url: string;
+          size_bytes: number | null;
+          status: string;
+          storage_bucket: string | null;
           uploaded_by: string;
+          uploaded_by_enrollment_id: string | null;
         };
         Insert: {
           activity_id: string;
           caption?: string | null;
+          content_type?: string | null;
           created_at?: string;
           id?: string;
+          object_key?: string | null;
           photo_url: string;
+          size_bytes?: number | null;
+          status?: string;
+          storage_bucket?: string | null;
           uploaded_by?: string;
+          uploaded_by_enrollment_id?: string | null;
         };
         Update: {
           activity_id?: string;
           caption?: string | null;
+          content_type?: string | null;
           created_at?: string;
           id?: string;
+          object_key?: string | null;
           photo_url?: string;
+          size_bytes?: number | null;
+          status?: string;
+          storage_bucket?: string | null;
           uploaded_by?: string;
+          uploaded_by_enrollment_id?: string | null;
         };
         Relationships: [];
       };
@@ -148,6 +166,7 @@ export type Database = {
         Row: {
           action: string;
           actor: string;
+          actor_role: string | null;
           created_at: string;
           id: string;
           ip: string;
@@ -157,6 +176,7 @@ export type Database = {
         Insert: {
           action: string;
           actor: string;
+          actor_role?: string | null;
           created_at?: string;
           id?: string;
           ip?: string;
@@ -166,6 +186,7 @@ export type Database = {
         Update: {
           action?: string;
           actor?: string;
+          actor_role?: string | null;
           created_at?: string;
           id?: string;
           ip?: string;
@@ -272,18 +293,21 @@ export type Database = {
           created_at: string;
           identifier: string;
           password_hash: string;
+          role: string;
           updated_at: string;
         };
         Insert: {
           created_at?: string;
           identifier: string;
           password_hash: string;
+          role?: string;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
           identifier?: string;
           password_hash?: string;
+          role?: string;
           updated_at?: string;
         };
         Relationships: [];
@@ -1209,6 +1233,156 @@ export type Database = {
           id?: string;
           status?: string;
           target_resource?: string | null;
+        };
+        Relationships: [];
+      };
+      leaves: {
+        Row: {
+          cadet_enrollment_id: string;
+          cadet_name: string;
+          category: string;
+          created_at: string;
+          decided_at: string | null;
+          decided_by: string | null;
+          end_date: string;
+          id: string;
+          officer_name: string | null;
+          officer_remarks: string | null;
+          reason: string;
+          start_date: string;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          cadet_enrollment_id: string;
+          cadet_name?: string;
+          category?: string;
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          end_date: string;
+          id?: string;
+          officer_name?: string | null;
+          officer_remarks?: string | null;
+          reason?: string;
+          start_date: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Update: {
+          cadet_enrollment_id?: string;
+          cadet_name?: string;
+          category?: string;
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          end_date?: string;
+          id?: string;
+          officer_name?: string | null;
+          officer_remarks?: string | null;
+          reason?: string;
+          start_date?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      discipline_records: {
+        Row: {
+          cadet_enrollment_id: string;
+          cadet_name: string;
+          created_at: string;
+          id: string;
+          officer_name: string;
+          record_date: string;
+          recorded_by: string | null;
+          remarks: string;
+          title: string;
+          type: string;
+          updated_at: string;
+        };
+        Insert: {
+          cadet_enrollment_id: string;
+          cadet_name?: string;
+          created_at?: string;
+          id?: string;
+          officer_name?: string;
+          record_date?: string;
+          recorded_by?: string | null;
+          remarks?: string;
+          title: string;
+          type?: string;
+          updated_at?: string;
+        };
+        Update: {
+          cadet_enrollment_id?: string;
+          cadet_name?: string;
+          created_at?: string;
+          id?: string;
+          officer_name?: string;
+          record_date?: string;
+          recorded_by?: string | null;
+          remarks?: string;
+          title?: string;
+          type?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      cadet_attendance: {
+        Row: {
+          attendance_date: string;
+          cadet_enrollment_id: string;
+          created_at: string;
+          id: string;
+          marked_by: string;
+          remarks: string;
+          session: string;
+          status: string;
+          updated_at: string;
+        };
+        Insert: {
+          attendance_date: string;
+          cadet_enrollment_id: string;
+          created_at?: string;
+          id?: string;
+          marked_by: string;
+          remarks?: string;
+          session?: string;
+          status: string;
+          updated_at?: string;
+        };
+        Update: {
+          attendance_date?: string;
+          cadet_enrollment_id?: string;
+          created_at?: string;
+          id?: string;
+          marked_by?: string;
+          remarks?: string;
+          session?: string;
+          status?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      notification_reads: {
+        Row: {
+          id: string;
+          notification_id: string;
+          read_at: string;
+          user_id: string;
+        };
+        Insert: {
+          id?: string;
+          notification_id: string;
+          read_at?: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          notification_id?: string;
+          read_at?: string;
+          user_id?: string;
         };
         Relationships: [];
       };

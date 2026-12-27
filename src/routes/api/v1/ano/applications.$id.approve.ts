@@ -117,9 +117,10 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/approve")({
           await admin.from("audit_logs").insert({
             action: "APPROVE_CADET_APPLICATION",
             actor,
+            actor_role: gate.role,
             target: applicationId,
             ip: extractClientIp(request),
-            metadata: { cadetId, emailQueued, actorRole: gate.role },
+            metadata: { cadetId, emailQueued },
           });
 
           return json({

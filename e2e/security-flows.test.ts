@@ -293,6 +293,12 @@ describe("public surface", () => {
       assert.equal(res.status, 200);
       assert.ok(res.json, "health response must be JSON");
       assert.deepEqual(Object.keys(res.json).sort(), ["status", "timestamp"]);
+      // Verify json() API security headers survive src/server.ts applyCorsHeaders().
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(res.headers.get("x-frame-options"), "DENY");
+      assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+      const csp = res.headers.get("content-security-policy") || "";
+      assert.ok(csp.includes("frame-ancestors 'none'"), `expected strict API CSP, got: ${csp}`);
     },
   );
 });

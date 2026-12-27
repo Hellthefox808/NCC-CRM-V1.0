@@ -65,9 +65,10 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
           await admin.from("audit_logs").insert({
             action: "REQUEST_APPLICATION_CORRECTION",
             actor: gate.actorId || gate.officerName || "officer",
+            actor_role: gate.role,
             target: applicationId,
             ip: extractClientIp(request),
-            metadata: { remarks, emailQueued, actorRole: gate.role },
+            metadata: { remarks, emailQueued },
           });
 
           return json({
