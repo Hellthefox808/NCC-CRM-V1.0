@@ -290,8 +290,14 @@ export const CadetDashboardOverview: React.FC<CadetDashboardOverviewProps> = ({
           icon={<Activity className="h-4 w-4" />}
           value={cadetProfile.fitnessStatus || "Not recorded"}
           status={{
-            text: isRegisterLinked ? "Recorded" : "Pending",
-            tone: isRegisterLinked ? "success" : "info",
+            text:
+              cadetProfile.fitnessStatus && cadetProfile.fitnessStatus !== "Not recorded"
+                ? "Recorded"
+                : "Pending",
+            tone:
+              cadetProfile.fitnessStatus && cadetProfile.fitnessStatus !== "Not recorded"
+                ? "success"
+                : "info",
           }}
           caption={
             cadetProfile.heightCm !== "—" && cadetProfile.weightKg !== "—"

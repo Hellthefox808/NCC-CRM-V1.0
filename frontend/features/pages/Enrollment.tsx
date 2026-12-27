@@ -21,6 +21,7 @@ import {
   AlertCircle,
   Award,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -52,6 +53,33 @@ const LEGACY_DRAFT_KEY = "ncc-enrollment-draft-v2";
 const DRAFT_SCHEMA_VERSION = "enroll-2026.3";
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // auto-expires after 24 hours
 const SENSITIVE_FIELDS = ["aadhaarNumber", "accountNumber"] as const;
+
+// Shared control tokens for uniform height, borders, and focus rings.
+const LABEL_CLS = "block text-[13px] font-medium text-slate-800";
+const INPUT_BASE_CLS =
+  "w-full h-11 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-[#0f2942] focus:ring-2 focus:ring-[#0f2942]/12 focus:outline-none aria-invalid:border-red-500 aria-invalid:focus:ring-red-500/15 transition-colors";
+const INPUT_CLS = `${INPUT_BASE_CLS} px-3.5`;
+const INPUT_ICON_CLS = `${INPUT_BASE_CLS} pl-10 pr-3.5`;
+const SELECT_CLS = `${INPUT_BASE_CLS} appearance-none pl-3.5 pr-10 cursor-pointer`;
+const SELECT_ICON_CLS = `${INPUT_BASE_CLS} appearance-none pl-10 pr-10 cursor-pointer`;
+
+const STEP_DESCRIPTORS: Record<string, string> = {
+  fullName: "Full name",
+  dob: "Date of birth",
+  aadhaarNumber: "Aadhaar",
+  mobile: "Mobile",
+  fatherName: "Father's name",
+  sbuCourse: "Course",
+  sbuRollNo: "Roll number",
+  marksPercentage10th: "10th %",
+  marksPercentage12th: "12th %",
+  heightCm: "Height",
+  weightKg: "Weight",
+  bankName: "Bank name",
+  accountNumber: "Account number",
+  ifscCode: "IFSC",
+  presentAddress: "Present address",
+};
 
 interface EnrollmentFormProps {
   onSuccessSubmitted?: (record: CadetRecord) => void;
@@ -571,76 +599,72 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
 
   return (
     <section
-      className="min-h-screen w-full flex bg-slate-50 font-sans text-slate-900"
+      className="min-h-screen w-full flex bg-[#fafaf8] font-sans text-slate-900"
       id="enrollment-section"
     >
-      {/* Left Hero Sidebar */}
-      <aside className="hidden lg:flex w-[40%] bg-zinc-950 p-8 xl:p-12 flex-col justify-between sticky top-0 h-screen overflow-hidden relative">
-        <motion.div
-          animate={{ scale: [1, 1.04, 1] }}
-          transition={{ duration: 24, repeat: Infinity, ease: "linear" }}
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat brightness-105 contrast-110 saturate-[1.1]"
+      {/* Left Institutional Rail — flush architectural navy, high-contrast stepper */}
+      <aside className="hidden lg:flex w-[36%] xl:w-[34%] bg-[#0d1b2a] flex-col justify-between sticky top-0 h-screen overflow-hidden relative shrink-0">
+        <div className="ncc-tricolor-bar absolute top-0 inset-x-0 h-1 z-20" aria-hidden="true" />
+        <div
+          className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-20"
           style={{ backgroundImage: `url('/sbu-campus-front.jpg')` }}
           role="img"
           aria-label="Sarala Birla University Campus, Ranchi"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-[#0a1c0f]/40 to-black/85" />
+        <div
+          className="absolute inset-0 bg-gradient-to-b from-[#0d1b2a]/90 via-[#0d1b2a]/84 to-[#09131f]/96"
+          aria-hidden="true"
+        />
 
-        <div className="relative z-10 bg-[#07130a]/85 backdrop-blur-xl border border-emerald-500/30 p-6 sm:p-8 rounded-3xl shadow-[0_25px_60px_rgba(0,0,0,0.7)] ring-1 ring-white/10 my-auto">
-          {/* SBU & NCC Crest Header */}
-          <div className="mb-6">
-            <div className="flex items-center gap-3 mb-4">
-              <motion.div
-                whileHover={{ scale: 1.1 }}
-                className="w-13 h-13 rounded-full bg-white p-1 shadow-xl border-2 border-emerald-400 flex items-center justify-center shrink-0"
-              >
+        <div className="relative z-10 p-8 xl:p-11 flex flex-col gap-10 my-auto">
+          {/* University & Unit Lockup */}
+          <div className="space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-full bg-white p-1 shadow-sm flex items-center justify-center shrink-0">
                 <img
                   src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS_5fO3j9MhxWCOALUorfuM3nZcChQfc2949oaRRyjpIQ&s=10"
                   alt="Sarala Birla University Emblem"
                   className="w-full h-full object-contain rounded-full"
                 />
-              </motion.div>
-              <div className="h-7 w-0.5 bg-white/30" />
-              <motion.div
-                whileHover={{ scale: 1.1 }}
-                className="w-13 h-13 rounded-full bg-white p-1 shadow-xl border-2 border-amber-400 flex items-center justify-center shrink-0"
-              >
+              </div>
+              <div className="h-6 w-px bg-white/25" aria-hidden="true" />
+              <div className="w-11 h-11 rounded-full bg-white p-1 shadow-sm flex items-center justify-center shrink-0">
                 <img
                   src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSTZDvUjTIPyVWknpreMHXnyKTvz7-P_uljpSxjPHcXXw&s=10"
                   alt="19 JHR BN NCC Crest"
                   className="w-full h-full object-contain rounded-full"
                 />
-              </motion.div>
+              </div>
+              <div className="pl-1 leading-tight">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300">
+                  19 JHR BN NCC
+                </p>
+                <p className="text-xs text-slate-400">Sarala Birla University</p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-emerald-400 text-xs font-extrabold tracking-[0.2em] uppercase">
-                19 Jharkhand Battalion NCC
-              </span>
-            </div>
-
-            <h1 className="text-3xl xl:text-4xl font-extrabold text-white leading-tight tracking-tight">
-              Cadet Enrollment
-              <br />
-              <span className="text-emerald-400 font-serif italic font-normal">Form 1 Portal</span>
-            </h1>
-
-            <div className="mt-3 inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 rounded-full text-emerald-300 font-bold text-xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Sarala Birla University, Ranchi</span>
+            <div className="space-y-2">
+              <h1 className="text-3xl xl:text-[34px] font-semibold text-white leading-[1.15] tracking-tight">
+                Cadet Enrollment
+              </h1>
+              <p className="text-sm text-slate-300 leading-relaxed max-w-xs">
+                Form 1 application for Senior Division &amp; Senior Wing induction (2026–27).
+              </p>
             </div>
           </div>
 
-          {/* Stepper Timeline */}
-          <nav aria-label="Enrollment steps" className="mt-6">
+          {/* High-Contrast Vertical Stepper */}
+          <nav aria-label="Enrollment steps">
             <div
               role="tablist"
               aria-orientation="vertical"
               onKeyDown={(e) => handleStepperKeyDown(e, "vertical", desktopStepRefs)}
-              className="space-y-4 relative"
+              className="space-y-5 relative"
             >
-              <div className="absolute left-[11px] top-2 bottom-2 w-px bg-white/20" />
+              <div
+                className="absolute left-[13px] top-3 bottom-3 w-px bg-white/15"
+                aria-hidden="true"
+              />
               {steps.map((s) => {
                 const isActive = activeStep === s.num;
                 const isCompleted = activeStep > s.num;
@@ -656,39 +680,47 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                     }}
                     disabled={!isCompleted && !isActive}
                     onClick={() => isCompleted && setActiveStep(s.num)}
-                    className={`relative flex items-center gap-3.5 group w-full text-left rounded-xl outline-none transition-all duration-200 ${
+                    className={`relative flex items-start gap-3.5 w-full text-left rounded-lg py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 ${
                       isCompleted
-                        ? "opacity-100 cursor-pointer"
+                        ? "cursor-pointer hover:opacity-95"
                         : isActive
-                          ? "opacity-100"
-                          : "opacity-50 cursor-default"
+                          ? "cursor-default"
+                          : "cursor-default"
                     }`}
                   >
                     <div
-                      className={`w-6 h-6 rounded-full z-10 flex items-center justify-center font-bold text-xs transition-colors duration-200 ${
+                      className={`w-7 h-7 rounded-full z-10 flex items-center justify-center font-semibold text-xs shrink-0 transition-colors ${
                         isActive
-                          ? "bg-emerald-500 text-white ring-4 ring-emerald-500/30 shadow-lg shadow-emerald-500/50"
+                          ? "bg-white text-[#0d1b2a] ring-4 ring-white/15"
                           : isCompleted
                             ? "bg-emerald-500 text-white"
-                            : "bg-white/20 text-white/70"
+                            : "bg-[#16273b] text-slate-300 border border-white/25"
                       }`}
                     >
-                      {isCompleted ? (
-                        <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />
-                      ) : (
-                        s.num
-                      )}
+                      {isCompleted ? <Check className="w-3.5 h-3.5" strokeWidth={2.75} /> : s.num}
                     </div>
-                    <div className="flex flex-col">
+                    <div className="flex flex-col pt-0.5 min-w-0">
                       <span
-                        className={`text-xs font-bold transition-colors ${
-                          isActive ? "text-white" : isCompleted ? "text-white/90" : "text-white/60"
+                        className={`text-sm leading-tight ${
+                          isActive
+                            ? "font-semibold text-white"
+                            : isCompleted
+                              ? "font-medium text-slate-100"
+                              : "font-normal text-slate-300"
                         }`}
                       >
                         {s.label}
                       </span>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
-                        {isCompleted ? "Completed" : isActive ? "Current Step" : "Upcoming"}
+                      <span
+                        className={`text-[11px] mt-0.5 ${
+                          isCompleted
+                            ? "text-emerald-300 font-medium"
+                            : isActive
+                              ? "text-sky-300 font-medium"
+                              : "text-slate-400"
+                        }`}
+                      >
+                        {isCompleted ? "Completed" : isActive ? "In progress" : "Pending"}
                       </span>
                     </div>
                   </button>
@@ -698,32 +730,44 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
           </nav>
         </div>
 
-        <div className="relative z-10 text-white/70 text-[11px] font-mono uppercase tracking-[0.16em] flex items-center justify-between">
-          <span>Unity · Discipline · Duty</span>
-          <span className="text-emerald-400 font-bold">2026-27</span>
+        <div className="relative z-10 px-8 xl:px-11 py-5 border-t border-white/10 text-xs text-slate-400 flex items-center justify-between gap-4">
+          <span>Encrypted draft saved locally</span>
+          <span className="numeric font-medium text-slate-300">~5 min</span>
         </div>
       </aside>
 
-      {/* Main Right Form Panel */}
-      <main className="flex-1 p-6 md:p-10 lg:p-14 overflow-y-auto bg-white lg:rounded-l-[40px] shadow-2xl z-20">
-        <div className="max-w-2xl mx-auto pb-32">
-          {/* Top Form Header with Progress Pill & Demo Button */}
-          <div className="flex items-center justify-between pb-6 mb-6 border-b border-slate-100">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-extrabold text-xs border border-emerald-200">
+      {/* Main Right Form Panel — clean, calm, flush architectural surface */}
+      <main className="flex-1 bg-white lg:border-l lg:border-slate-200 px-5 sm:px-8 md:px-12 lg:px-14 xl:px-16 py-6 sm:py-8 lg:py-10 overflow-y-auto">
+        <div className="max-w-2xl mx-auto pb-16">
+          {/* Unified Top Progress Header */}
+          <div className="flex items-center justify-between gap-4 pb-5 mb-8 border-b border-slate-200">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-xs font-semibold text-[#0f2942] numeric">
+                Step {activeStep} of {steps.length}
+              </span>
+              <span className="text-slate-300" aria-hidden="true">
+                /
+              </span>
+              <span className="text-xs text-slate-600 truncate">{currentStep.label}</span>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <div
+                className="w-24 sm:w-32 h-1.5 rounded-full bg-slate-200 overflow-hidden"
+                role="progressbar"
+                aria-valuenow={completionPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Form completion progress"
+              >
+                <div
+                  className="h-full bg-[#0f2942] transition-all duration-300 rounded-full"
+                  style={{ width: `${completionPct}%` }}
+                />
+              </div>
+              <span className="text-xs font-semibold text-slate-700 numeric w-8 text-right">
                 {completionPct}%
               </span>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Form Progress
-                </p>
-                <div className="w-32 h-2 rounded-full bg-slate-100 overflow-hidden mt-0.5">
-                  <div
-                    className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
-                    style={{ width: `${completionPct}%` }}
-                  />
-                </div>
-              </div>
             </div>
           </div>
 
@@ -935,86 +979,104 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
               )}
 
               {/* Step Header */}
-              <header className="mb-2">
-                <span className="text-emerald-600 font-extrabold text-xs tracking-widest uppercase">
-                  Step {String(activeStep).padStart(2, "0")} of{" "}
-                  {String(steps.length).padStart(2, "0")}
-                </span>
-                <h2 className="text-2xl md:text-3xl font-extrabold text-slate-900 mt-1">
+              <header className="space-y-1.5">
+                <h2 className="text-2xl sm:text-[28px] font-semibold text-slate-900 tracking-tight leading-tight">
                   {currentStep.title}
                 </h2>
-                <p className="text-slate-500 text-sm mt-1">{currentStep.description}</p>
+                <p className="text-slate-600 text-sm leading-relaxed">{currentStep.description}</p>
               </header>
 
               {/* Error Banner */}
               {errorMessage && (
-                <div className="p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-sm font-semibold flex items-center gap-2.5 shadow-xs">
-                  <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+                <div
+                  role="alert"
+                  className="p-3.5 bg-red-50 border border-red-200 text-red-900 rounded-lg text-sm font-medium flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4.5 h-4.5 shrink-0 text-red-600 mt-0.5" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-6">
+              <form onSubmit={handleSubmit} className="space-y-6" noValidate>
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={`step-${activeStep}`}
-                    initial={{ opacity: 0, x: 12 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -12 }}
-                    transition={{ duration: 0.2 }}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: "easeOut" }}
                   >
                     {/* STEP 1: PERSONAL DETAILS */}
                     {activeStep === 1 && (
-                      <div className="space-y-5">
-                        {/* Photo Dropzone */}
-                        <div className="bg-slate-50 border-2 border-dashed border-slate-200 hover:border-emerald-500/50 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4 transition-all">
-                          <div className="relative w-20 h-24 rounded-xl bg-slate-200 border-2 border-white shadow-md overflow-hidden flex items-center justify-center shrink-0">
+                      <div className="space-y-6">
+                        {/* Compact Passport Photo Row */}
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex items-center gap-4">
+                          <div className="w-14 h-[70px] rounded-lg bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
                             {photoPreview ? (
                               <img
                                 src={photoPreview}
-                                alt="Cadet preview"
+                                alt="Passport photo preview"
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <Camera className="w-7 h-7 text-slate-400" />
+                              <Camera className="w-5 h-5 text-slate-400" aria-hidden="true" />
                             )}
                           </div>
-                          <div className="flex-1 text-center sm:text-left">
-                            <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                              Cadet Passport Photo (Optional Preview)
-                            </h4>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              Will be rendered on your official Form 1 printable slip. Max 5 MB.
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-medium text-slate-900">
+                              Passport photograph
                             </p>
-                            <label className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-xs transition-colors">
-                              <Upload className="w-3.5 h-3.5" />
-                              <span>{photoPreview ? "Change Photo" : "Upload Passport Photo"}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={handlePhotoUpload}
-                                className="hidden"
-                              />
-                            </label>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Optional preview for your printable Form 1 slip · JPG or PNG, max 5 MB
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-medium text-xs cursor-pointer transition-colors">
+                                <Upload className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                                <span>{photoPreview ? "Change photo" : "Choose photo"}</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handlePhotoUpload}
+                                  className="sr-only"
+                                />
+                              </label>
+                              {photoPreview && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPhotoPreview(null)}
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-5">
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Full Name of Cadet (BLOCK Letters)*
+                            <label htmlFor="enroll-fullName" className={LABEL_CLS}>
+                              Full name <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <User className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <User
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <input
+                                id="enroll-fullName"
                                 type="text"
                                 name="fullName"
+                                autoComplete="name"
                                 value={formData.fullName}
                                 onChange={handleChange}
                                 onBlur={handleBlur}
                                 aria-invalid={!!visibleErrors.fullName}
-                                placeholder="e.g. RAJESH KUMAR MAHATO"
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all uppercase"
+                                aria-describedby={
+                                  visibleErrors.fullName ? "err-fullName" : undefined
+                                }
+                                placeholder="As printed on Aadhaar"
+                                className={`${INPUT_ICON_CLS} uppercase`}
                                 required
                               />
                             </div>
@@ -1022,34 +1084,47 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Division / Wing (Gender)*
+                            <label htmlFor="enroll-gender" className={LABEL_CLS}>
+                              Division / wing <span className="text-red-600">*</span>
                             </label>
-                            <select
-                              name="gender"
-                              value={formData.gender}
-                              onChange={handleChange}
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 bg-white focus:border-emerald-500 focus:ring-0 outline-none transition-all"
-                            >
-                              <option value="SD">Senior Division (SD - Male Cadet)</option>
-                              <option value="SW">Senior Wing (SW - Female Cadet)</option>
-                            </select>
+                            <div className="relative">
+                              <select
+                                id="enroll-gender"
+                                name="gender"
+                                value={formData.gender}
+                                onChange={handleChange}
+                                className={SELECT_CLS}
+                              >
+                                <option value="SD">Senior Division (SD — Male)</option>
+                                <option value="SW">Senior Wing (SW — Female)</option>
+                              </select>
+                              <ChevronDown
+                                className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none"
+                                aria-hidden="true"
+                              />
+                            </div>
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Date of Birth*
+                            <label htmlFor="enroll-dob" className={LABEL_CLS}>
+                              Date of birth <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <Calendar className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <Calendar
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <input
+                                id="enroll-dob"
                                 type="date"
                                 name="dob"
+                                autoComplete="bday"
                                 value={formData.dob}
                                 onChange={handleChange}
                                 onBlur={handleBlur}
                                 aria-invalid={!!visibleErrors.dob}
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                                aria-describedby={visibleErrors.dob ? "err-dob" : undefined}
+                                className={INPUT_ICON_CLS}
                                 required
                               />
                             </div>
@@ -1057,27 +1132,34 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                                12-Digit Aadhaar Card Number*
+                            <div className="flex items-center justify-between gap-2">
+                              <label htmlFor="enroll-aadhaar" className={LABEL_CLS}>
+                                Aadhaar number <span className="text-red-600">*</span>
                               </label>
                               {formData.aadhaarNumber.replace(/\s/g, "").length === 12 && (
-                                <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
-                                  <CheckCheck className="w-3.5 h-3.5" /> 12 Digits Verified
+                                <span className="text-[11px] font-medium text-emerald-700 flex items-center gap-1">
+                                  <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" /> 12
+                                  digits
                                 </span>
                               )}
                             </div>
                             <input
+                              id="enroll-aadhaar"
                               type="text"
+                              inputMode="numeric"
                               name="aadhaarNumber"
                               value={formData.aadhaarNumber}
                               onChange={handleChange}
                               onBlur={handleBlur}
                               aria-invalid={!!visibleErrors.aadhaarNumber}
+                              aria-describedby="hint-aadhaar"
                               placeholder="0000 0000 0000"
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-mono font-bold tracking-wider text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                              className={`${INPUT_CLS} font-mono tracking-wider`}
                               required
                             />
+                            <p id="hint-aadhaar" className="text-[11px] text-slate-500">
+                              Not saved in browser drafts; masked in public lookups.
+                            </p>
                             <FieldError
                               id="err-aadhaarNumber"
                               message={visibleErrors.aadhaarNumber}
@@ -1085,20 +1167,26 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Mobile Number (WhatsApp)*
+                            <label htmlFor="enroll-mobile" className={LABEL_CLS}>
+                              Mobile number <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <Phone className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <Phone
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <input
+                                id="enroll-mobile"
                                 type="tel"
+                                inputMode="tel"
+                                autoComplete="tel"
                                 name="mobile"
                                 value={formData.mobile}
                                 onChange={handleChange}
                                 onBlur={handleBlur}
                                 aria-invalid={!!visibleErrors.mobile}
-                                placeholder="9835123456"
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                                placeholder="10-digit WhatsApp number"
+                                className={INPUT_ICON_CLS}
                                 required
                               />
                             </div>
@@ -1106,85 +1194,100 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Email Address*
+                            <label htmlFor="enroll-email" className={LABEL_CLS}>
+                              Email address <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <Mail
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <input
+                                id="enroll-email"
                                 type="email"
+                                autoComplete="email"
                                 name="email"
                                 value={formData.email}
                                 onChange={handleChange}
-                                placeholder="cadet@sbu.ac.in"
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                                placeholder="name@sbu.ac.in"
+                                className={INPUT_ICON_CLS}
                                 required
                               />
                             </div>
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Father's Full Name*
+                            <label htmlFor="enroll-fatherName" className={LABEL_CLS}>
+                              Father&apos;s name <span className="text-red-600">*</span>
                             </label>
                             <input
+                              id="enroll-fatherName"
                               type="text"
                               name="fatherName"
                               value={formData.fatherName}
                               onChange={handleChange}
                               onBlur={handleBlur}
                               aria-invalid={!!visibleErrors.fatherName}
-                              placeholder="Father's Full Name"
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                              placeholder="Full legal name"
+                              className={INPUT_CLS}
                               required
                             />
                             <FieldError id="err-fatherName" message={visibleErrors.fatherName} />
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Mother's Full Name*
+                            <label htmlFor="enroll-motherName" className={LABEL_CLS}>
+                              Mother&apos;s name <span className="text-red-600">*</span>
                             </label>
                             <input
+                              id="enroll-motherName"
                               type="text"
                               name="motherName"
                               value={formData.motherName}
                               onChange={handleChange}
-                              placeholder="Mother's Full Name"
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                              placeholder="Full legal name"
+                              className={INPUT_CLS}
                               required
                             />
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Blood Group*
+                            <label htmlFor="enroll-bloodGroup" className={LABEL_CLS}>
+                              Blood group <span className="text-red-600">*</span>
                             </label>
-                            <select
-                              name="bloodGroup"
-                              value={formData.bloodGroup}
-                              onChange={handleChange}
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 bg-white focus:border-emerald-500 focus:ring-0 outline-none transition-all"
-                            >
-                              {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => (
-                                <option key={bg} value={bg}>
-                                  {bg}
-                                </option>
-                              ))}
-                            </select>
+                            <div className="relative">
+                              <select
+                                id="enroll-bloodGroup"
+                                name="bloodGroup"
+                                value={formData.bloodGroup}
+                                onChange={handleChange}
+                                className={SELECT_CLS}
+                              >
+                                {["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"].map((bg) => (
+                                  <option key={bg} value={bg}>
+                                    {bg}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown
+                                className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none"
+                                aria-hidden="true"
+                              />
+                            </div>
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Identification Mark (Scar/Mole)
+                            <label htmlFor="enroll-identificationMark" className={LABEL_CLS}>
+                              Identification mark
                             </label>
                             <input
+                              id="enroll-identificationMark"
                               type="text"
                               name="identificationMark"
                               value={formData.identificationMark}
                               onChange={handleChange}
-                              placeholder="e.g. Mole on right cheek"
-                              className="w-full px-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                              placeholder="Optional (e.g. mole on right cheek)"
+                              className={INPUT_CLS}
                             />
                           </div>
                         </div>
@@ -1196,16 +1299,21 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                       <div className="space-y-5">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                           <div className="space-y-1.5 md:col-span-2">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Faculty / Department at SBU Ranchi*
+                            <label htmlFor="enroll-sbuDepartment" className={LABEL_CLS}>
+                              Faculty / department at SBU Ranchi{" "}
+                              <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <Building className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <Building
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <select
+                                id="enroll-sbuDepartment"
                                 name="sbuDepartment"
                                 value={formData.sbuDepartment}
                                 onChange={handleChange}
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 text-sm font-medium text-slate-900 bg-white focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                                className={SELECT_ICON_CLS}
                               >
                                 <option value="Faculty of Engineering & Technology">
                                   Faculty of Engineering & Technology (B.Tech/Diploma)
@@ -1226,24 +1334,32 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                                   Faculty of Nursing & Allied Health
                                 </option>
                               </select>
+                              <ChevronDown
+                                className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none"
+                                aria-hidden="true"
+                              />
                             </div>
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="block text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              Course / Program Name*
+                            <label htmlFor="enroll-sbuCourse" className={LABEL_CLS}>
+                              Course / program <span className="text-red-600">*</span>
                             </label>
                             <div className="relative">
-                              <GraduationCap className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
+                              <GraduationCap
+                                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+                                aria-hidden="true"
+                              />
                               <input
+                                id="enroll-sbuCourse"
                                 type="text"
                                 name="sbuCourse"
                                 value={formData.sbuCourse}
                                 onChange={handleChange}
                                 onBlur={handleBlur}
                                 aria-invalid={!!visibleErrors.sbuCourse}
-                                placeholder="e.g. BCA / B.Tech Computer Science"
-                                className="w-full pl-10 pr-4 py-3 rounded-xl border-2 border-slate-200 aria-invalid:border-red-400 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:ring-0 outline-none transition-all"
+                                placeholder="e.g. BCA or B.Tech CSE"
+                                className={INPUT_ICON_CLS}
                                 required
                               />
                             </div>
@@ -1805,63 +1921,69 @@ export const EnrollmentForm: React.FC<EnrollmentFormProps> = ({
                   </motion.div>
                 </AnimatePresence>
 
-                {/* Stepper Navigation Buttons */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-slate-100">
-                  {activeStep > 1 ? (
-                    <button
-                      type="button"
-                      onClick={handlePrevStep}
-                      className="px-4 sm:px-5 py-3 bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                      <span>Previous Step</span>
-                    </button>
-                  ) : (
-                    <div />
+                {/* Stepper Navigation Buttons — clickable Next focuses missing fields */}
+                <div className="pt-6 border-t border-slate-200 space-y-3">
+                  {activeStep < 5 && !isStepValid && (
+                    <p className="text-xs text-slate-600 text-right">
+                      Still needed:{" "}
+                      <span className="font-medium text-slate-800">
+                        {Object.keys(stepErrors)
+                          .map((k) => STEP_DESCRIPTORS[k] || k)
+                          .join(", ")}
+                      </span>
+                    </p>
                   )}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    {activeStep > 1 ? (
+                      <button
+                        type="button"
+                        onClick={handlePrevStep}
+                        className="px-4 py-2.5 bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg font-medium text-sm flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        <span>Back</span>
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        Fields marked <span className="text-red-600">*</span> are required
+                      </span>
+                    )}
 
-                  {activeStep < 5 ? (
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      disabled={!isStepValid}
-                      className="px-6 sm:px-7 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed ml-auto"
-                    >
-                      <span>Next Step</span>
-                      <ChevronRight className="w-4.5 h-4.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 cursor-pointer disabled:opacity-50 uppercase tracking-wider transition-colors ml-auto sm:ml-0"
-                      id="submit-enrollment-form-btn"
-                    >
-                      {isSubmitting ? (
-                        <span>Submitting to Battalion...</span>
-                      ) : (
-                        <>
-                          <FileCheck2 className="w-5 h-5" />
-                          <span>Submit Form 1 Application</span>
-                        </>
-                      )}
-                    </button>
-                  )}
+                    {activeStep < 5 ? (
+                      <button
+                        type="button"
+                        onClick={handleNextStep}
+                        className="px-6 py-2.5 bg-[#0f2942] hover:bg-[#173b5e] text-white rounded-lg font-medium text-sm flex items-center gap-2 cursor-pointer transition-colors ml-auto"
+                      >
+                        <span>Continue</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="w-full sm:w-auto px-6 py-3 bg-[#0f2942] hover:bg-[#173b5e] text-white rounded-lg font-medium text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors ml-auto sm:ml-0"
+                        id="submit-enrollment-form-btn"
+                      >
+                        {isSubmitting ? (
+                          <span>Submitting application...</span>
+                        ) : (
+                          <>
+                            <FileCheck2 className="w-4 h-4" />
+                            <span>Submit Form 1</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </form>
             </div>
           )}
 
-          <footer className="mt-16 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-400 text-xs">
-            <p>&copy; 2026 Sarala Birla University. All rights reserved.</p>
-            <div className="flex gap-4">
-              <a href="#" className="hover:text-emerald-600 transition-colors">
-                Privacy Policy
-              </a>
-              <a href="#" className="hover:text-emerald-600 transition-colors">
-                Help Center
-              </a>
-            </div>
+          <footer className="mt-14 pt-5 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500 text-xs">
+            <p>19 Jharkhand Battalion NCC · Sarala Birla University, Ranchi</p>
+            <p>Session 2026–27</p>
           </footer>
         </div>
       </main>
