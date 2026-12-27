@@ -1,10 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  anoDecisionSchema,
-  extractClientIp,
-  validateRequestBody,
-} from "@backend/lib/validation.schemas";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { extractClientIp } from "@backend/lib/validation.schemas";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
+import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { requireOfficer } from "@backend/lib/cadet-registry.server";
 import { queueEmailJob } from "@backend/services/queue/queue.service";
 
@@ -22,7 +19,8 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
 
         const body = (await request.json().catch(() => ({}))) as { remarks?: string };
         const remarks =
-          body.remarks?.trim() || "Please verify and re-upload clear document copies.";
+          (typeof body.remarks === "string" ? body.remarks.trim().slice(0, 1000) : "") ||
+          "Please verify and re-upload clear document copies.";
 
         try {
           const admin = await getAdmin();
@@ -30,14 +28,15 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
             .from("cadet_enrollments")
             .select("*")
             .eq("id", applicationId)
-            .single();
+            .maybeSingle();
 
-          if (fetchErr || !app) {
+          if (fetchErr) throw fetchErr;
+          if (!app) {
             return json({ success: false, error: "Application not found" }, 404);
           }
 
           // Update application status to CORRECTION_REQUIRED
-          await admin
+          const { error: updateErr } = await admin
             .from("cadet_enrollments")
             .update({
               status: "CORRECTION_REQUIRED",
@@ -45,36 +44,40 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/request-corre
               updated_at: new Date().toISOString(),
             })
             .eq("id", applicationId);
+          if (updateErr) throw updateErr;
 
-          const cadetEmail = app.email || `${app.aadhaar_number}@sbu.ac.in`;
+          await invalidateCachePrefix("ncc:enrollment:");
 
-          // Enqueue Correction Required Email
-          await queueEmailJob("sendCorrectionRequired", cadetEmail, {
-            recipient: cadetEmail,
-            applicantName: app.full_name,
-            applicationId: app.id,
-            remarks,
-          });
+          // Never derive an email address from Aadhaar.
+          const deliverableEmail = filterDeliverableEmails([app.email])[0] ?? null;
+          let emailQueued = false;
+          if (deliverableEmail) {
+            const qRes = await queueEmailJob("sendCorrectionRequired", deliverableEmail, {
+              recipient: deliverableEmail,
+              applicantName: app.full_name,
+              applicationId: app.id,
+              remarks,
+            });
+            emailQueued = qRes.success;
+          }
 
           // Audit log event
           await admin.from("audit_logs").insert({
             action: "REQUEST_APPLICATION_CORRECTION",
-            actor: gate.officerName || "ANO",
+            actor: gate.actorId || gate.officerName || "officer",
             target: applicationId,
             ip: extractClientIp(request),
-            metadata: { remarks },
+            metadata: { remarks, emailQueued, actorRole: gate.role },
           });
 
           return json({
             success: true,
             message: "Correction requested from applicant.",
-            data: { applicationId: app.id, status: "CORRECTION_REQUIRED" },
+            data: { applicationId: app.id, status: "CORRECTION_REQUIRED", emailQueued },
           });
         } catch (err: unknown) {
           console.error("[ANO Correction Error]", err);
-          console.error("[api] request failed", err);
-          const errorMsg = "Failed to request correction";
-          return json({ success: false, error: errorMsg }, 500);
+          return json({ success: false, error: "Failed to request correction" }, 500);
         }
       },
     },

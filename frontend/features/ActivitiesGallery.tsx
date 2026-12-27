@@ -63,15 +63,49 @@ export const ActivitiesGallery: React.FC = () => {
       : ACTIVITIES_DATA.filter((a) => a.category === selectedCategory);
 
   const handleDownloadConsent = (campName: string) => {
-    setCampNoticeMessage(
-      `Generating Parent Consent Form & Clearance Certificate for ${campName}...`,
+    const safeFileName = campName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const template = [
+      "19 JHARKHAND BATTALION NCC — SARALA BIRLA UNIVERSITY, RANCHI",
+      "PARENT / GUARDIAN CONSENT & MEDICAL CLEARANCE TEMPLATE",
+      "============================================================",
+      "",
+      `Camp / Training Activity: ${campName}`,
+      "Cadet Full Name: ______________________________",
+      "Regimental / Application No.: _________________",
+      "Course & Semester: ____________________________",
+      "Blood Group: ___________   Mobile: ____________",
+      "",
+      "I, the undersigned parent/guardian, give my consent for my ward to",
+      "participate in the above NCC camp/training activity and confirm that",
+      "they are medically fit to attend.",
+      "",
+      "Emergency Contact Name & Phone: _______________________________",
+      "Medical Conditions / Allergies (if any): ______________________",
+      "",
+      "Parent/Guardian Signature: ___________________   Date: ________",
+      "Cadet Signature: _____________________________   Date: ________",
+      "ANO / Medical Officer Verification: ___________________________",
+      "",
+      "Submit this signed form at the SBU NCC Office prior to camp reporting.",
+    ].join("\n");
+
+    const blob = new Blob([template], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `ncc-consent-template-${safeFileName || "camp"}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setCampNoticeMessage(null);
+    toast.success(
+      `Consent template downloaded for "${campName}". Print, sign, and submit at the SBU NCC Office.`,
     );
-    setTimeout(() => {
-      toast.success(
-        `Parent Consent Form & Medical Clearance Certificate for "${campName}" generated successfully! Please submit it signed by parent/guardian at SBU NCC Office.`,
-      );
-      setCampNoticeMessage(null);
-    }, 1200);
   };
 
   return (

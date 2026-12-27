@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
 import { postgrestOrClause } from "@backend/lib/auth-session.server";
 import {
   extractClientIp,
@@ -89,18 +89,19 @@ export const Route = createFileRoute("/api/v1/auth/forgot-password")({
             }
           }
 
-          if (targetEmail) {
+          const deliverableEmail = filterDeliverableEmails([targetEmail])[0] ?? null;
+          if (deliverableEmail) {
             const origin = new URL(request.url).origin;
             const { rawToken } = await issueActivationToken(
               accountIdentifier,
-              targetEmail,
+              deliverableEmail,
               "PASSWORD_RESET",
               30,
             );
             const resetLink = `${origin}/activate?token=${encodeURIComponent(rawToken)}&mode=reset`;
 
             await mailer.sendPasswordReset({
-              recipient: targetEmail,
+              recipient: deliverableEmail,
               recipientName: targetName,
               resetTokenOrLink: resetLink,
               expiresInMinutes: 30,

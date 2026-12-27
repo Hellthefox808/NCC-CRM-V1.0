@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
 import { hashPassword } from "@backend/lib/auth-otp.server";
 import { queueEmailJob } from "@backend/services/queue/queue.service";
 import crypto from "crypto";
@@ -122,7 +122,7 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
           // Update app_credentials
           userEmail = userEmail || (userIdentifier.includes("@") ? userIdentifier : "");
 
-          await admin.from("app_credentials").upsert(
+          const { error: credErr } = await admin.from("app_credentials").upsert(
             {
               identifier: userIdentifier,
               password_hash: saltedHash,
@@ -130,10 +130,11 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
             },
             { onConflict: "identifier" },
           );
+          if (credErr) throw credErr;
 
           // If linked cadet_users row exists, activate account
           if (cadetUserId) {
-            await admin
+            const { error: userUpdateErr } = await admin
               .from("cadet_users")
               .update({
                 password_hash: saltedHash,
@@ -142,6 +143,7 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
                 updated_at: now,
               })
               .eq("id", cadetUserId);
+            if (userUpdateErr) throw userUpdateErr;
 
             await admin.from("onboarding_progress").upsert(
               {
@@ -158,11 +160,20 @@ export const Route = createFileRoute("/api/v1/auth/set-password")({
             );
           }
 
-          // Send confirmation email
-          if (userEmail) {
+          // Invalidate any prior sessions for this account after password reset/activation.
+          const { postgrestOrClause } = await import("@backend/lib/auth-session.server");
+          const sessionFilters = [postgrestOrClause("email", "eq", userIdentifier)];
+          if (userEmail && userEmail !== userIdentifier) {
+            sessionFilters.push(postgrestOrClause("email", "eq", userEmail));
+          }
+          await admin.from("app_sessions").delete().or(sessionFilters.join(","));
+
+          // Send confirmation email only to a deliverable address
+          const deliverableEmail = filterDeliverableEmails([userEmail])[0] ?? null;
+          if (deliverableEmail) {
             const { mailer } = await import("@backend/services/mail/mailer");
             await mailer.sendPasswordChanged({
-              recipient: userEmail,
+              recipient: deliverableEmail,
               username: userIdentifier.toUpperCase(),
               timestamp: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
             });

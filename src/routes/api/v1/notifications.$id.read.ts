@@ -36,7 +36,8 @@ export const Route = createFileRoute("/api/v1/notifications/$id/read")({
             .select("id, user_id")
             .eq("id", id)
             .maybeSingle();
-          if (fetchError || !notification) {
+          if (fetchError) throw fetchError;
+          if (!notification) {
             return json({ success: false, error: "Notification not found" }, 404);
           }
           const target = (notification as { user_id?: string | null }).user_id;

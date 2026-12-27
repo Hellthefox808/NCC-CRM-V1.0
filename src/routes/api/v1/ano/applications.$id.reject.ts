@@ -1,10 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  anoDecisionSchema,
-  extractClientIp,
-  validateRequestBody,
-} from "@backend/lib/validation.schemas";
-import { getAdmin, json } from "@backend/lib/ncc-db";
+import { extractClientIp } from "@backend/lib/validation.schemas";
+import { filterDeliverableEmails, getAdmin, json } from "@backend/lib/ncc-db";
+import { invalidateCachePrefix } from "@backend/lib/cache.server";
 import { requireOfficer } from "@backend/lib/cadet-registry.server";
 import { queueEmailJob } from "@backend/services/queue/queue.service";
 
@@ -22,7 +19,8 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/reject")({
 
         const body = (await request.json().catch(() => ({}))) as { reason?: string };
         const reason =
-          body.reason?.trim() || "Application criteria not met during document review.";
+          (typeof body.reason === "string" ? body.reason.trim().slice(0, 1000) : "") ||
+          "Application criteria not met during document review.";
 
         try {
           const admin = await getAdmin();
@@ -30,14 +28,15 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/reject")({
             .from("cadet_enrollments")
             .select("*")
             .eq("id", applicationId)
-            .single();
+            .maybeSingle();
 
-          if (fetchErr || !app) {
+          if (fetchErr) throw fetchErr;
+          if (!app) {
             return json({ success: false, error: "Application not found" }, 404);
           }
 
           // Update application status to REJECTED
-          await admin
+          const { error: updateErr } = await admin
             .from("cadet_enrollments")
             .update({
               status: "REJECTED",
@@ -45,36 +44,40 @@ export const Route = createFileRoute("/api/v1/ano/applications/$id/reject")({
               updated_at: new Date().toISOString(),
             })
             .eq("id", applicationId);
+          if (updateErr) throw updateErr;
 
-          const cadetEmail = app.email || `${app.aadhaar_number}@sbu.ac.in`;
+          await invalidateCachePrefix("ncc:enrollment:");
 
-          // Enqueue Rejection Email
-          await queueEmailJob("sendApplicationRejected", cadetEmail, {
-            recipient: cadetEmail,
-            applicantName: app.full_name,
-            applicationId: app.id,
-            reason,
-          });
+          // Never derive an email address from Aadhaar.
+          const deliverableEmail = filterDeliverableEmails([app.email])[0] ?? null;
+          let emailQueued = false;
+          if (deliverableEmail) {
+            const qRes = await queueEmailJob("sendApplicationRejected", deliverableEmail, {
+              recipient: deliverableEmail,
+              applicantName: app.full_name,
+              applicationId: app.id,
+              reason,
+            });
+            emailQueued = qRes.success;
+          }
 
           // Audit log event
           await admin.from("audit_logs").insert({
             action: "REJECT_CADET_APPLICATION",
-            actor: gate.officerName || "ANO",
+            actor: gate.actorId || gate.officerName || "officer",
             target: applicationId,
             ip: extractClientIp(request),
-            metadata: { reason },
+            metadata: { reason, emailQueued, actorRole: gate.role },
           });
 
           return json({
             success: true,
             message: "Application rejected.",
-            data: { applicationId: app.id, status: "REJECTED" },
+            data: { applicationId: app.id, status: "REJECTED", emailQueued },
           });
         } catch (err: unknown) {
           console.error("[ANO Reject Error]", err);
-          console.error("[api] request failed", err);
-          const errorMsg = "Failed to reject application";
-          return json({ success: false, error: errorMsg }, 500);
+          return json({ success: false, error: "Failed to reject application" }, 500);
         }
       },
     },
